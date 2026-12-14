@@ -10,7 +10,6 @@ type Msg = { id: string; autor: string; avatar: string; texto: string; created: 
 type Conexao = "conectando" | "ao vivo" | "reconectando" | "desligado";
 const MAX_NA_TELA = 150;
 
-const URL_PB = process.env.NEXT_PUBLIC_PB_URL;
 const paraMsg = (r: RecordModel): Msg => ({ id: r.id, autor: r.autor, avatar: r.avatar, texto: r.texto, created: r.created });
 
 export function Avatar({ nome, avatar, tamanho = 36 }: { nome: string; avatar: string; tamanho?: number }) {
@@ -26,8 +25,9 @@ export function Avatar({ nome, avatar, tamanho = 36 }: { nome: string; avatar: s
 
 export function Chat() {
   const [eu, setEu] = useState<Personagem | null>(null);
+  const [urlPb, setUrlPb] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [conexao, setConexao] = useState<Conexao>(URL_PB ? "conectando" : "desligado");
+  const [conexao, setConexao] = useState<Conexao>("conectando");
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -37,14 +37,17 @@ export function Chat() {
 
   useEffect(() => {
     fetch("/api/chat/eu")
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setEu)
-      .catch(() => setEu(null));
+      .then((r) => (r.ok ? (r.json() as Promise<Personagem & { pb: string }>) : Promise.reject(r.status)))
+      .then(({ pb, ...p }) => {
+        setEu(p);
+        setUrlPb(pb);
+      })
+      .catch(() => setConexao("desligado"));
   }, []);
 
   useEffect(() => {
-    if (!URL_PB) return;
-    const cliente = new PocketBase(URL_PB);
+    if (!urlPb) return;
+    const cliente = new PocketBase(urlPb);
     cliente.autoCancellation(false);
     let vivo = true;
     const col = cliente.collection("mensagens");
@@ -74,7 +77,7 @@ export function Chat() {
       document.removeEventListener("visibilitychange", aoVoltar);
       col.unsubscribe("*").catch(() => {});
     };
-  }, []);
+  }, [urlPb]);
 
   useEffect(() => {
     const el = lista.current;
