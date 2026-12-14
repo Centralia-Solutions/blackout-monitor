@@ -1,49 +1,176 @@
 [
   {
+    "id": "pbc_mensagens",
     "name": "mensagens",
     "type": "base",
+    "system": false,
     "listRule": "",
     "viewRule": "",
     "createRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "updateRule": null,
     "deleteRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "fields": [
-      { "name": "autor", "type": "text", "required": true, "min": 1, "max": 40 },
-      { "name": "avatar", "type": "text", "required": true, "min": 1, "max": 30 },
-      { "name": "texto", "type": "text", "required": true, "min": 1, "max": 280 },
-      { "name": "created", "type": "autodate", "onCreate": true, "onUpdate": false },
-      { "name": "updated", "type": "autodate", "onCreate": true, "onUpdate": true }
+      {
+        "id": "text3208210256",
+        "name": "id",
+        "type": "text",
+        "system": true,
+        "primaryKey": true,
+        "required": true,
+        "min": 15,
+        "max": 15,
+        "pattern": "^[a-z0-9]+$",
+        "autogeneratePattern": "[a-z0-9]{15}",
+        "hidden": false,
+        "presentable": false
+      },
+      {
+        "id": "text_mensagens_autor",
+        "name": "autor",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 40
+      },
+      {
+        "id": "text_mensagens_avatar",
+        "name": "avatar",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 30
+      },
+      {
+        "id": "text_mensagens_texto",
+        "name": "texto",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 280
+      },
+      {
+        "id": "autodate_mensagens_created",
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "id": "autodate_mensagens_updated",
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
     ],
-    "indexes": ["CREATE INDEX idx_mensagens_created ON mensagens (created)"]
+    "indexes": [
+      "CREATE INDEX idx_mensagens_created ON mensagens (created)"
+    ]
   },
   {
+    "id": "pbc_envios",
     "name": "envios",
     "type": "base",
+    "system": false,
     "listRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "viewRule": null,
     "createRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "updateRule": null,
     "deleteRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "fields": [
-      { "name": "sessao", "type": "text", "required": true, "min": 16, "max": 64 },
-      { "name": "texto", "type": "text", "required": true, "min": 1, "max": 280 },
-      { "name": "created", "type": "autodate", "onCreate": true, "onUpdate": false }
+      {
+        "id": "text3208210256",
+        "name": "id",
+        "type": "text",
+        "system": true,
+        "primaryKey": true,
+        "required": true,
+        "min": 15,
+        "max": 15,
+        "pattern": "^[a-z0-9]+$",
+        "autogeneratePattern": "[a-z0-9]{15}",
+        "hidden": false,
+        "presentable": false
+      },
+      {
+        "id": "text_envios_sessao",
+        "name": "sessao",
+        "type": "text",
+        "required": true,
+        "min": 16,
+        "max": 64
+      },
+      {
+        "id": "text_envios_texto",
+        "name": "texto",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 280
+      },
+      {
+        "id": "autodate_envios_created",
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      }
     ],
-    "indexes": ["CREATE INDEX idx_envios_sessao_created ON envios (sessao, created)"]
+    "indexes": [
+      "CREATE INDEX idx_envios_sessao_created ON envios (sessao, created)"
+    ]
   },
   {
+    "id": "pbc_denuncias",
     "name": "denuncias",
     "type": "base",
+    "system": false,
     "listRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "viewRule": null,
     "createRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "updateRule": null,
     "deleteRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
     "fields": [
-      { "name": "mensagem", "type": "text", "required": true, "min": 1, "max": 30 },
-      { "name": "sessao", "type": "text", "required": true, "min": 16, "max": 64 },
-      { "name": "created", "type": "autodate", "onCreate": true, "onUpdate": false }
+      {
+        "id": "text3208210256",
+        "name": "id",
+        "type": "text",
+        "system": true,
+        "primaryKey": true,
+        "required": true,
+        "min": 15,
+        "max": 15,
+        "pattern": "^[a-z0-9]+$",
+        "autogeneratePattern": "[a-z0-9]{15}",
+        "hidden": false,
+        "presentable": false
+      },
+      {
+        "id": "text_denuncias_mensagem",
+        "name": "mensagem",
+        "type": "text",
+        "required": true,
+        "min": 1,
+        "max": 30
+      },
+      {
+        "id": "text_denuncias_sessao",
+        "name": "sessao",
+        "type": "text",
+        "required": true,
+        "min": 16,
+        "max": 64
+      },
+      {
+        "id": "autodate_denuncias_created",
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      }
     ],
-    "indexes": ["CREATE UNIQUE INDEX idx_denuncias_unica ON denuncias (mensagem, sessao)"]
+    "indexes": [
+      "CREATE UNIQUE INDEX idx_denuncias_unica ON denuncias (mensagem, sessao)"
+    ]
   }
 ]
