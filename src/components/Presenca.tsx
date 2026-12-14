@@ -6,6 +6,9 @@ import { Avatar } from "./Avatar";
 
 const BATIDA = 60_000; // cada aba avisa o PocketBase a cada 1 min, direto do navegador (sem passar pela Vercel)
 const JANELA = 150_000; // conta quem deu sinal nos últimos 2,5 min (aguenta uma batida perdida)
+// Todos os aparelhos contam a cada 15 s, com o corte da janela arredondado a 15 s e medido no relógio do
+// servidor: quem olha no mesmo intervalo vê o mesmo número, mesmo com o relógio do aparelho errado.
+const PASSO = 15_000;
 const NA_PILHA = 5;
 const LIDOS = 100; // registros lidos por contagem, para descontar o mesmo personagem repetido
 
@@ -51,9 +54,16 @@ export function usePresenca(urlPb: string | null, eu: Personagem | null): Presen
     let id: string | null = lerGuardado(eu);
     let vivo = true;
     let desligado = false;
+    let desvio = 0; // ms: relógio do servidor menos o do aparelho, medido no `updated` que o PocketBase devolve
+
+    function acertarRelogio(updated: unknown) {
+      const t = typeof updated === "string" ? Date.parse(updated.replace(" ", "T")) : NaN;
+      if (!Number.isNaN(t)) desvio = t - Date.now();
+    }
 
     async function contar() {
-      const filtro = encodeURIComponent(`updated >= "${dataPB(new Date(Date.now() - JANELA))}"`);
+      const corte = Math.floor((Date.now() + desvio - JANELA) / PASSO) * PASSO;
+      const filtro = encodeURIComponent(`updated >= "${dataPB(new Date(corte))}"`);
       const r = await fetch(`${base}?perPage=${LIDOS}&sort=-updated&fields=id,nome,avatar&filter=${filtro}`);
       if (!r.ok) throw new Error(String(r.status));
       const d = (await r.json()) as { totalItems: number; items: { id: string; nome: string; avatar: string }[] };
@@ -78,12 +88,15 @@ export function usePresenca(urlPb: string | null, eu: Personagem | null): Presen
         // Outra aba pode ter criado o registro do navegador depois desta: passa a usar o mesmo.
         id = lerGuardado(eu!) ?? id;
         let r = id ? await fetch(`${base}/${id}`, { method: "PATCH", headers: cabecalho, body: corpo }) : null;
+        if (r?.ok) acertarRelogio(((await r.json()) as { updated?: string }).updated);
         if (!r || r.status === 404) {
           if (r) guardar(eu!, null); // a faxina apagou o registro guardado
           r = await fetch(base, { method: "POST", headers: cabecalho, body: corpo });
           if (r.ok) {
-            id = ((await r.json()) as { id: string }).id;
+            const novo = (await r.json()) as { id: string; updated?: string };
+            id = novo.id;
             guardar(eu!, id);
+            acertarRelogio(novo.updated);
           }
         }
         if (r.status === 404 || r.status === 403) {
@@ -99,11 +112,16 @@ export function usePresenca(urlPb: string | null, eu: Personagem | null): Presen
 
     batida();
     const t = setInterval(batida, BATIDA);
+    // Entre uma batida e outra, só recontar (leitura barata), para os aparelhos não ficarem com números diferentes.
+    const c = setInterval(() => {
+      if (!desligado && document.visibilityState === "visible") contar().catch(() => {});
+    }, PASSO);
     const aoVoltar = () => document.visibilityState === "visible" && batida();
     document.addEventListener("visibilitychange", aoVoltar);
     return () => {
       vivo = false;
       clearInterval(t);
+      clearInterval(c);
       document.removeEventListener("visibilitychange", aoVoltar);
     };
   }, [urlPb, eu]);
