@@ -14,6 +14,8 @@ import { Reprise } from "./Reprise";
 
 const INTERVALO = 60_000; // o navegador pergunta a cada 1 min; o servidor renova as fontes a cada 5 min
 const POR_PAGINA = 40;
+/** Mesma largura do CSS em que o chat sai da coluna lateral e vira uma aba (globals.css). */
+const TELA_COM_ABAS = "(max-width: 1100px)";
 type Plat = (typeof PLATAFORMAS)[number]["id"];
 type Aba = "vivo" | "noticias" | "chat" | "mais";
 
@@ -144,6 +146,36 @@ export function Painel({ inicial }: { inicial: Panorama }) {
   const fontesGuardadas = p.fontes.filter((f) => f.guardado).length;
   const fim = agora ? new Date(Math.max(agora, +new Date(p.atualizadoEm))).toISOString() : p.atualizadoEm;
   const aoAtivos = useCallback((n: number) => setAtivos(n), []);
+
+  // Mensagens não lidas: contam enquanto o chat não está à vista (outra aba no celular ou página em segundo
+  // plano). Aparecem no balão do chat e no título da aba do navegador.
+  const [naoLidas, setNaoLidas] = useState(0);
+  // Abrir a aba do chat zera o contador (ajuste durante a renderização, sem efeito em cascata).
+  const [abaAnterior, setAbaAnterior] = useState(aba);
+  if (aba !== abaAnterior) {
+    setAbaAnterior(aba);
+    if (aba === "chat") setNaoLidas(0);
+  }
+  const abaAtual = useRef(aba);
+  useEffect(() => {
+    abaAtual.current = aba;
+  }, [aba]);
+  const chatAVista = useCallback(
+    () => document.visibilityState === "visible" && (abaAtual.current === "chat" || !window.matchMedia(TELA_COM_ABAS).matches),
+    [],
+  );
+  const aoNovas = useCallback((n: number) => !chatAVista() && setNaoLidas((x) => x + n), [chatAVista]);
+  // Voltar para a página com o chat à vista também zera.
+  useEffect(() => {
+    const aoVoltar = () => chatAVista() && setNaoLidas(0);
+    document.addEventListener("visibilitychange", aoVoltar);
+    return () => document.removeEventListener("visibilitychange", aoVoltar);
+  }, [chatAVista]);
+  const tituloBase = useRef<string | null>(null);
+  useEffect(() => {
+    tituloBase.current ??= document.title.replace(/^\(\d+\+?\) /, "");
+    document.title = naoLidas ? `(${naoLidas > 99 ? "99+" : naoLidas}) ${tituloBase.current}` : tituloBase.current;
+  }, [naoLidas]);
 
   const filtroAtivo = pais || plat || busca;
   const limpar = () => {
@@ -390,6 +422,7 @@ export function Painel({ inicial }: { inicial: Panorama }) {
             }}
             presenca={presenca}
             onAtivos={aoAtivos}
+            onNovas={aoNovas}
           />
         </aside>
       </div>
@@ -401,7 +434,15 @@ export function Painel({ inicial }: { inicial: Panorama }) {
               {a.icone}
             </span>
             {a.nome}
-            {a.id === "chat" && ativos ? <span className="aba-badge mono">{ativos}</span> : null}
+            {a.id === "chat" && naoLidas > 0 ? (
+              <span className="aba-badge aba-badge-nova mono" aria-label={`${naoLidas} ${naoLidas === 1 ? "mensagem nova" : "mensagens novas"}`}>
+                {naoLidas > 99 ? "99+" : naoLidas}
+              </span>
+            ) : a.id === "chat" && ativos ? (
+              <span className="aba-badge mono" title="Pessoas que escreveram no chat nos últimos 10 minutos">
+                {ativos}
+              </span>
+            ) : null}
           </button>
         ))}
       </nav>

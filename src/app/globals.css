@@ -142,6 +142,11 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .msg-meta { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--texto-3); }
 .msg-meta strong { font-size: 13px; color: var(--texto); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-corpo p { font-size: 14px; overflow-wrap: anywhere; margin-top: 1px; }
+/* Aviso de mensagens novas */
+@keyframes badge-pulso { 0% { box-shadow: 0 0 0 0 rgba(255, 77, 77, 0.6); } 100% { box-shadow: 0 0 0 8px rgba(255, 77, 77, 0); } }
+@media (prefers-reduced-motion: reduce) { .aba-badge-nova { animation: none; } }
+.chat-novas { align-self: center; margin-top: -40px; position: relative; z-index: 2; padding: 6px 14px; border-radius: 999px; background: var(--primary); color: #fff; font-size: 13px; font-weight: 600; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
+
 /* Agentes de IA: selo e balão próprios, nunca confundíveis com visitantes */
 .avatar-ia { background: linear-gradient(135deg, #7c5cff, #3d73db); letter-spacing: 0.02em; }
 .avatar-atlas { background: linear-gradient(135deg, #12a594, #3d73db); }
@@ -277,7 +282,8 @@ h1 span { display: block; margin-top: 8px; font-size: 19px; font-weight: 600; le
   .aba-icone { font-size: 18px; line-height: 1.2; }
   .aba.ativa { color: var(--texto); }
   .aba.ativa .aba-icone { color: var(--erro); }
-  .aba-badge { position: absolute; top: 2px; left: calc(50% + 8px); background: var(--erro); color: #fff; font-size: 10px; padding: 0 5px; border-radius: 999px; }
+  .aba-badge { position: absolute; top: 2px; left: calc(50% + 8px); background: var(--navy800); border: 1px solid var(--hairline); color: var(--texto-2); font-size: 10px; padding: 0 5px; border-radius: 999px; }
+  .aba-badge-nova { background: var(--erro); border-color: var(--erro); color: #fff; font-weight: 700; animation: badge-pulso 1.6s ease-out infinite; }
 }
 @media (max-width: 420px) {
   .compartilhar span { display: none; }

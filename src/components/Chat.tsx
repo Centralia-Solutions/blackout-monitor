@@ -13,6 +13,8 @@ type Conexao = "conectando" | "ao vivo" | "reconectando";
 const MAX_NA_TELA = 150;
 /** Consulta das mensagens: a cada 4 s com a aba visível; em falha, espera cada vez mais (até 30 s). */
 const CONSULTA_MS = 4_000;
+/** Em segundo plano continua consultando, mais devagar, para o título da aba avisar das mensagens novas. */
+const CONSULTA_OCULTA_MS = 15_000;
 /** Tique dos agentes de IA: cada página aberta pergunta ao servidor, em média a cada 60 s, se é hora de falar. */
 const TIQUE_IA_MS = 60_000;
 
@@ -44,6 +46,7 @@ export function Chat({
   onTentarDeNovo,
   presenca,
   onAtivos,
+  onNovas,
 }: {
   eu: Personagem | null;
   /** A busca do personagem falhou depois das novas tentativas. */
@@ -53,6 +56,8 @@ export function Chat({
   onTentarDeNovo: () => void;
   presenca: Presenca | null;
   onAtivos?: (n: number) => void;
+  /** Chegaram mensagens de outras pessoas (ou dos agentes) depois da primeira carga. */
+  onNovas?: (n: number) => void;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [conexao, setConexao] = useState<Conexao>("conectando");
@@ -63,6 +68,9 @@ export function Chat({
   const lista = useRef<HTMLOListElement>(null);
   const colado = useRef(true); // só rola sozinho se a pessoa estiver no fim da conversa
   const recarregar = useRef<() => void>(() => {});
+  // O histórico da primeira leitura já entra como visto: só o que chega depois vira notificação.
+  const vistas = useRef<Set<string> | null>(null);
+  const [novasAbaixo, setNovasAbaixo] = useState(0); // chegaram enquanto a pessoa lia mais acima
 
   // Mensagens por consulta ao próprio site (/api/chat/mensagens), sem depender do tempo real do PocketBase.
   useEffect(() => {
@@ -73,12 +81,12 @@ export function Chat({
 
     const agendar = () => {
       clearTimeout(timer);
-      timer = setTimeout(carregar, falhas ? Math.min(30_000, CONSULTA_MS * 2 ** falhas) : CONSULTA_MS);
+      const base = document.visibilityState === "visible" ? CONSULTA_MS : CONSULTA_OCULTA_MS;
+      timer = setTimeout(carregar, falhas ? Math.min(30_000, base * 2 ** falhas) : base);
     };
 
     async function carregar() {
       if (!vivo || emCurso) return;
-      if (document.visibilityState !== "visible") return agendar();
       emCurso = true;
       try {
         const r = await fetch("/api/chat/mensagens", { signal: AbortSignal.timeout(8_000) });
@@ -86,6 +94,7 @@ export function Chat({
         const { mensagens } = (await r.json()) as { mensagens: Msg[] };
         if (!vivo) return;
         falhas = 0;
+        vistas.current ??= new Set(mensagens.map((m) => m.id));
         setMsgs((atuais) => mesclar(atuais, mensagens));
         setConexao("ao vivo");
       } catch {
@@ -146,10 +155,30 @@ export function Chat({
     return () => clearInterval(t);
   }, [msgs, onAtivos]);
 
+  // Mensagens novas: avisa o painel (contador no balão do chat) e, se a pessoa está lendo mais acima,
+  // mostra o atalho "novas mensagens". As próprias mensagens não contam.
+  useEffect(() => {
+    if (!vistas.current) return;
+    const novas = msgs.filter((m) => !vistas.current!.has(m.id));
+    novas.forEach((m) => vistas.current!.add(m.id));
+    const deOutros = novas.filter((m) => ehAgente(m.avatar) || !eu || m.autor !== eu.nome).length;
+    if (!deOutros) return;
+    onNovas?.(deOutros);
+    if (!colado.current) setNovasAbaixo((n) => n + deOutros);
+  }, [msgs, eu, onNovas]);
+
   useEffect(() => {
     const el = lista.current;
     if (el && colado.current) el.scrollTop = el.scrollHeight;
   }, [msgs]);
+
+  function irParaOFim() {
+    const el = lista.current;
+    if (!el) return;
+    colado.current = true;
+    setNovasAbaixo(0);
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -216,6 +245,7 @@ export function Chat({
         onScroll={(e) => {
           const el = e.currentTarget;
           colado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          if (colado.current && novasAbaixo) setNovasAbaixo(0);
         }}
       >
         {msgs.length === 0 && (
@@ -268,6 +298,11 @@ export function Chat({
           );
         })}
       </ol>
+      {novasAbaixo > 0 && (
+        <button type="button" className="chat-novas" onClick={irParaOFim}>
+          {novasAbaixo === 1 ? "1 nova mensagem" : `${novasAbaixo} novas mensagens`} ↓
+        </button>
+      )}
 
       <form className="chat-form" onSubmit={enviar}>
         <div className="chat-eu">
