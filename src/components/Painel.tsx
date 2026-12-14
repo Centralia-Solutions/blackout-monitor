@@ -120,25 +120,28 @@ export function Painel({ inicial }: { inicial: Panorama }) {
 
   return (
     <div className="app" data-aba={aba}>
-      <header className="barra">
-        <Image src="/marca/centralia-logo-compacto-dark.svg" alt="Centralia" className="logo" width={131} height={34} priority unoptimized />
-        <div className="barra-vivo">
-          <span className="selo-ao-vivo">
-            <span className="pulso" aria-hidden /> AO VIVO
-          </span>
-          <Cronometro desde={EVENTO.primeirosRelatos} />
-        </div>
-        <div className="barra-dir">
-          {ativos !== null && ativos > 0 && (
-            <button className="espectadores" onClick={() => setAba("chat")} title="Pessoas que escreveram no chat nos últimos 10 minutos">
-              <span className="ponto-vivo" aria-hidden />
-              <b className="mono">{ativos}</b> no chat agora
-            </button>
-          )}
-          {erro && <span className="falha-rede">sem conexão, tentando de novo</span>}
-          <Compartilhar />
-        </div>
-      </header>
+      <div className="topo-fixo">
+        <FaixaAvisos avisos={EVENTO.avisos} />
+        <header className="barra">
+          <Image src="/marca/centralia-logo-compacto-dark.svg" alt="Centralia" className="logo" width={131} height={34} priority unoptimized />
+          <div className="barra-vivo">
+            <span className="selo-ao-vivo">
+              <span className="pulso" aria-hidden /> AO VIVO
+            </span>
+            <Cronometro desde={EVENTO.primeirosRelatos} />
+          </div>
+          <div className="barra-dir">
+            {ativos !== null && ativos > 0 && (
+              <button className="espectadores" onClick={() => setAba("chat")} title="Pessoas que escreveram no chat nos últimos 10 minutos">
+                <span className="ponto-vivo" aria-hidden />
+                <b className="mono">{ativos}</b> no chat agora
+              </button>
+            )}
+            {erro && <span className="falha-rede">sem conexão, tentando de novo</span>}
+            <Compartilhar />
+          </div>
+        </header>
+      </div>
 
       <div className="corpo">
         <div className="palco-col">
@@ -188,15 +191,6 @@ export function Painel({ inicial }: { inicial: Panorama }) {
               <p className="disputa-nota">Participação de cada app nas menções das manchetes</p>
             </div>
           </section>
-
-          <div className="estado zona z-vivo" role="status">
-            <span className="estado-icone" aria-hidden>
-              !
-            </span>
-            <div>
-              <strong>Causa: não divulgada pela Meta.</strong> <span>{EVENTO.aviso}</span>
-            </div>
-          </div>
 
           <section className="cartao palco zona z-vivo" aria-labelledby="t-mapa">
             <div className="cartao-topo palco-topo">
@@ -347,6 +341,32 @@ export function Painel({ inicial }: { inicial: Panorama }) {
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/** Faixa fina no topo, como as de cupom em loja: uma frase por vez, trocando a cada 5 s (parada se o sistema pede menos movimento). */
+function FaixaAvisos({ avisos }: { avisos: readonly string[] }) {
+  const [i, setI] = useState(0);
+  const [pausa, setPausa] = useState(false);
+  useEffect(() => {
+    if (pausa || avisos.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => setI((v) => (v + 1) % avisos.length), 5000);
+    return () => clearInterval(t);
+  }, [pausa, avisos.length]);
+  return (
+    <div className="faixa-avisos" onMouseEnter={() => setPausa(true)} onMouseLeave={() => setPausa(false)}>
+      <span className="faixa-rotulo">Causa não divulgada</span>
+      <p key={i} className="faixa-texto" aria-hidden>
+        {avisos[i]}
+      </p>
+      {avisos.length > 1 && (
+        <button className="faixa-prox" onClick={() => setI((v) => (v + 1) % avisos.length)} aria-label="Próximo aviso" aria-hidden tabIndex={-1}>
+          {i + 1}/{avisos.length} ›
+        </button>
+      )}
+      {/* leitores de tela recebem todos os avisos de uma vez, sem a troca automática */}
+      <p className="so-leitor">Avisos: {avisos.join(" ")}</p>
     </div>
   );
 }

@@ -9,8 +9,12 @@ export const EVENTO = {
   primeirosRelatos: "2026-12-14T03:50:00Z",
   // Frase do placar no topo. Troque quando a situação mudar (ex.: "Serviços voltando aos poucos").
   manchete: "WhatsApp, Instagram e Facebook fora do ar",
-  aviso:
-    "A Meta ainda não divulgou a causa nem uma previsão oficial de normalização. Os números do Downdetector são relatos de usuários, não medição da falha. As manchetes são dos veículos e não foram verificadas por nós.",
+  // Faixa de avisos no topo (como as de cupom em loja): frases curtas que se revezam a cada 5 s.
+  avisos: [
+    "A Meta ainda não divulgou a causa nem previsão de normalização.",
+    "Downdetector mostra relatos de usuários, não a medição da falha.",
+    "As manchetes são dos veículos e não foram verificadas por nós.",
+  ],
   // Endereço do site da Central IA Solutions (vazio = esconde o botão).
   site: "https://centraliasolutions.com.br",
 };
