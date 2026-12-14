@@ -172,5 +172,91 @@
     "indexes": [
       "CREATE UNIQUE INDEX idx_denuncias_unica ON denuncias (mensagem, sessao)"
     ]
+  },
+  {
+    "id": "pbc_presencas",
+    "name": "presencas",
+    "type": "base",
+    "system": false,
+    "listRule": "",
+    "viewRule": null,
+    "createRule": "",
+    "updateRule": "",
+    "deleteRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "fields": [
+      {
+        "id": "text3208210256",
+        "name": "id",
+        "type": "text",
+        "system": true,
+        "primaryKey": true,
+        "required": true,
+        "min": 15,
+        "max": 15,
+        "pattern": "^[a-z0-9]+$",
+        "autogeneratePattern": "[a-z0-9]{15}",
+        "hidden": false,
+        "presentable": false
+      },
+      {
+        "id": "text_presencas_nome",
+        "name": "nome",
+        "type": "text",
+        "required": true,
+        "min": 3,
+        "max": 40,
+        "pattern": "^[A-Za-zÀ-ÿ\\- ]+ [0-9]{1,3}$"
+      },
+      {
+        "id": "select_presencas_avatar",
+        "name": "avatar",
+        "type": "select",
+        "required": true,
+        "maxSelect": 1,
+        "values": [
+          "coruja",
+          "lobo",
+          "raposa",
+          "tucano",
+          "capivara",
+          "onca",
+          "polvo",
+          "tartaruga",
+          "gato",
+          "panda",
+          "pinguim",
+          "coala",
+          "arara",
+          "tamandua",
+          "baleia",
+          "golfinho",
+          "camaleao",
+          "lontra",
+          "urso",
+          "ourico",
+          "esquilo",
+          "flamingo",
+          "preguica",
+          "mico-leao"
+        ]
+      },
+      {
+        "id": "autodate_presencas_created",
+        "name": "created",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": false
+      },
+      {
+        "id": "autodate_presencas_updated",
+        "name": "updated",
+        "type": "autodate",
+        "onCreate": true,
+        "onUpdate": true
+      }
+    ],
+    "indexes": [
+      "CREATE INDEX idx_presencas_updated ON presencas (updated)"
+    ]
   }
 ]

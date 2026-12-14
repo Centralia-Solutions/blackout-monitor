@@ -45,8 +45,16 @@ export async function POST(req: Request) {
 
 async function faxina(agora: number) {
   const limite = dataPB(new Date(agora - HORAS_DE_VIDA * 3600 * 1000));
-  for (const col of ["mensagens", "envios", "denuncias"]) {
-    const velhos = await pb<Lista>(`/api/collections/${col}/records?perPage=100&skipTotal=1&fields=id&filter=${filtro(`created < "${limite}"`)}`);
-    await Promise.all(velhos.dado.items.map((r) => pb(`/api/collections/${col}/records/${r.id}`, { method: "DELETE" })));
+  // presenças só valem minutos: some com as que não dão sinal há mais de 1 h
+  const semSinal = dataPB(new Date(agora - 3600 * 1000));
+  for (const [col, campo, corte] of [
+    ["mensagens", "created", limite],
+    ["envios", "created", limite],
+    ["denuncias", "created", limite],
+    ["presencas", "updated", semSinal],
+  ]) {
+    const velhos = await pb<Lista>(`/api/collections/${col}/records?perPage=100&skipTotal=1&fields=id&filter=${filtro(`${campo} < "${corte}"`)}`);
+    // coleção ainda não criada (404) não pode derrubar o envio que já foi gravado
+    await Promise.all((velhos.dado?.items ?? []).map((r) => pb(`/api/collections/${col}/records/${r.id}`, { method: "DELETE" })));
   }
 }

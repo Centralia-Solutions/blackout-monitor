@@ -3,8 +3,10 @@
 import PocketBase, { type RecordModel } from "pocketbase";
 import { useEffect, useRef, useState } from "react";
 import { LIMITE_CARACTERES } from "@/lib/chat/moderacao";
-import { AVATARES_PRONTOS, type Personagem, corDoAvatar, iniciais } from "@/lib/chat/personagens";
+import type { Personagem } from "@/lib/chat/personagens";
 import { horaBR } from "@/lib/formato";
+import { Avatar } from "./Avatar";
+import { PilhaPresenca, type Presenca } from "./Presenca";
 
 type Msg = { id: string; autor: string; avatar: string; texto: string; created: string };
 type Conexao = "conectando" | "ao vivo" | "reconectando" | "desligado";
@@ -12,44 +14,34 @@ const MAX_NA_TELA = 150;
 
 const paraMsg = (r: RecordModel): Msg => ({ id: r.id, autor: r.autor, avatar: r.avatar, texto: r.texto, created: r.created });
 
-export function Avatar({ nome, avatar, tamanho = 36 }: { nome: string; avatar: string; tamanho?: number }) {
-  return AVATARES_PRONTOS ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img className="avatar" src={`/avatares/avatar-${avatar}.png`} alt="" width={tamanho} height={tamanho} />
-  ) : (
-    <span className="avatar" style={{ width: tamanho, height: tamanho, background: corDoAvatar(avatar), fontSize: tamanho * 0.38 }} aria-hidden>
-      {iniciais(nome)}
-    </span>
-  );
-}
-
 /** Pessoas diferentes que escreveram nos últimos 10 min: o "acompanhando agora" honesto, sem rastrear ninguém. */
 function ativos(msgs: Msg[], agora: number) {
   const limite = agora - 10 * 60 * 1000;
   return new Set(msgs.filter((m) => +new Date(m.created.replace(" ", "T")) >= limite).map((m) => m.autor)).size;
 }
 
-export function Chat({ onAtivos }: { onAtivos?: (n: number) => void }) {
-  const [eu, setEu] = useState<Personagem | null>(null);
-  const [urlPb, setUrlPb] = useState<string | null>(null);
+export function Chat({
+  eu,
+  urlPb,
+  falhou,
+  presenca,
+  onAtivos,
+}: {
+  eu: Personagem | null;
+  urlPb: string | null;
+  falhou: boolean;
+  presenca: Presenca | null;
+  onAtivos?: (n: number) => void;
+}) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [conexao, setConexao] = useState<Conexao>("conectando");
+  const [estadoPb, setConexao] = useState<Conexao>("conectando");
+  const conexao: Conexao = falhou ? "desligado" : estadoPb;
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [denunciadas, setDenunciadas] = useState<Set<string>>(new Set());
   const lista = useRef<HTMLOListElement>(null);
   const colado = useRef(true); // só rola sozinho se a pessoa estiver no fim da conversa
-
-  useEffect(() => {
-    fetch("/api/chat/eu")
-      .then((r) => (r.ok ? (r.json() as Promise<Personagem & { pb: string }>) : Promise.reject(r.status)))
-      .then(({ pb, ...p }) => {
-        setEu(p);
-        setUrlPb(pb);
-      })
-      .catch(() => setConexao("desligado"));
-  }, []);
 
   useEffect(() => {
     if (!urlPb) return;
@@ -144,7 +136,23 @@ export function Chat({ onAtivos }: { onAtivos?: (n: number) => void }) {
           colado.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {msgs.length === 0 && <li className="chat-vazio">{conexao === "desligado" ? "Chat indisponível." : "Ninguém falou ainda. Seja o primeiro!"}</li>}
+        {msgs.length === 0 && (
+          <li className="chat-vazio">
+            {conexao === "desligado" ? (
+              "Chat indisponível."
+            ) : presenca && presenca.total > 1 ? (
+              <>
+                <PilhaPresenca presenca={presenca} />
+                <strong>Você não está sozinho.</strong>
+                <span>
+                  {presenca.total - 1 === 1 ? "Mais 1 pessoa está" : `Mais ${presenca.total - 1} pessoas estão`} acompanhando a queda com você. Diga oi!
+                </span>
+              </>
+            ) : (
+              "Ninguém falou ainda. Seja o primeiro!"
+            )}
+          </li>
+        )}
         {msgs.map((m) => (
           <li key={m.id} className={eu && m.autor === eu.nome ? "msg minha" : "msg"}>
             <Avatar nome={m.autor} avatar={m.avatar} />

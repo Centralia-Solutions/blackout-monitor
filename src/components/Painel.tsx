@@ -6,8 +6,10 @@ import { EVENTO, LINKS_AO_VIVO } from "@/lib/config";
 import type { Artigo, Panorama } from "@/lib/fontes";
 import { PLATAFORMAS, haQuanto, horaBR, nomeIdioma, nomePais } from "@/lib/formato";
 import { Chat } from "./Chat";
+import type { Personagem } from "@/lib/chat/personagens";
 import { corDe } from "./escala";
 import { Mapa } from "./Mapa";
+import { PilhaPresenca, usePresenca } from "./Presenca";
 import { Reprise } from "./Reprise";
 
 const INTERVALO = 60_000; // o navegador pergunta a cada 1 min; o servidor renova as fontes a cada 5 min
@@ -44,6 +46,20 @@ export function Painel({ inicial }: { inicial: Panorama }) {
   const [ate, setAte] = useState<number | null>(null); // null = ao vivo; número = reprise até esse instante
   const [aba, setAba] = useState<Aba>("vivo");
   const [ativos, setAtivos] = useState<number | null>(null);
+  // Personagem do visitante e endereço do PocketBase: uma busca só, para o chat e para a presença.
+  const [eu, setEu] = useState<Personagem | null>(null);
+  const [urlPb, setUrlPb] = useState<string | null>(null);
+  const [semChat, setSemChat] = useState(false);
+  useEffect(() => {
+    fetch("/api/chat/eu")
+      .then((r) => (r.ok ? (r.json() as Promise<Personagem & { pb: string }>) : Promise.reject(r.status)))
+      .then(({ pb, ...p }) => {
+        setEu(p);
+        setUrlPb(pb);
+      })
+      .catch(() => setSemChat(true));
+  }, []);
+  const presenca = usePresenca(urlPb, eu);
   const vistos = useRef(new Set(inicial.artigos.map((a) => a.id)));
   const [novos, setNovos] = useState<Set<string>>(new Set());
 
@@ -131,7 +147,21 @@ export function Painel({ inicial }: { inicial: Panorama }) {
             <Cronometro desde={EVENTO.primeirosRelatos} />
           </div>
           <div className="barra-dir">
-            {ativos !== null && ativos > 0 && (
+            {presenca && (
+              <button
+                className="presenca-botao"
+                onClick={() => setAba("chat")}
+                aria-label={`${presenca.total} ${presenca.total === 1 ? "pessoa" : "pessoas"} com a página aberta agora. Abrir o chat`}
+              >
+                <span className="so-desktop">
+                  <PilhaPresenca presenca={presenca} />
+                </span>
+                <span className="so-celular">
+                  <PilhaPresenca presenca={presenca} compacta />
+                </span>
+              </button>
+            )}
+            {!presenca && ativos !== null && ativos > 0 && (
               <button className="espectadores" onClick={() => setAba("chat")} title="Pessoas que escreveram no chat nos últimos 10 minutos">
                 <span className="ponto-vivo" aria-hidden />
                 <b className="mono">{ativos}</b> no chat agora
@@ -326,7 +356,7 @@ export function Painel({ inicial }: { inicial: Panorama }) {
         </div>
 
         <aside className="chat-col zona z-chat">
-          <Chat onAtivos={aoAtivos} />
+          <Chat eu={eu} urlPb={urlPb} falhou={semChat} presenca={presenca} onAtivos={aoAtivos} />
         </aside>
       </div>
 

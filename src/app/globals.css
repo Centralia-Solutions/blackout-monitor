@@ -295,3 +295,25 @@ h1 span { display: block; margin-top: 8px; font-size: 19px; font-weight: 600; le
   .faixa-texto { white-space: normal; line-height: 1.35; }
 }
 @media (prefers-reduced-motion: reduce) { .faixa-texto { animation: none; } }
+
+/* presença: quem está com a página aberta (pilha de avatares, como no Google Sheets) */
+.presenca-botao { display: inline-flex; border-radius: 999px; padding: 2px 4px; }
+.presenca-botao:hover { background: var(--navy800); }
+.presenca { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; color: var(--texto-2); }
+.presenca-pilha { display: inline-flex; align-items: center; }
+.presenca-item { position: relative; display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--navy950); }
+.presenca-item + .presenca-item { margin-left: -9px; }
+.presenca-mais { margin-left: -9px; position: relative; display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 6px; border-radius: 999px; background: var(--navy800); box-shadow: 0 0 0 2px var(--navy950); font-size: 11px; color: var(--texto); }
+.presenca.compacta .presenca-item + .presenca-item, .presenca.compacta .presenca-mais { margin-left: -8px; }
+.presenca.compacta .presenca-mais { min-width: 24px; height: 24px; font-size: 10px; }
+.presenca-texto b { color: var(--texto); font-weight: 500; }
+.so-celular { display: none; }
+@media (max-width: 1100px) {
+  .so-desktop { display: none; }
+  .so-celular { display: inline-flex; }
+  .presenca.compacta .presenca-item:nth-child(n + 3) { display: none; }
+}
+@media (max-width: 420px) { .presenca-texto { display: none; } }
+.chat-vazio { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 260px; }
+.chat-vazio strong { color: var(--texto); font-size: 15px; margin-top: 4px; }
+.chat-vazio .presenca-texto { display: none; }
