@@ -1,18 +1,29 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EVENTO, LINKS_AO_VIVO } from "@/lib/config";
 import type { Artigo, Panorama } from "@/lib/fontes";
 import { PLATAFORMAS, haQuanto, horaBR, nomeIdioma, nomePais } from "@/lib/formato";
 import { Chat } from "./Chat";
 import { corDe } from "./escala";
-import { Linha } from "./Linha";
 import { Mapa } from "./Mapa";
+import { Reprise } from "./Reprise";
 
 const INTERVALO = 60_000; // o navegador pergunta a cada 1 min; o servidor renova as fontes a cada 5 min
 const POR_PAGINA = 40;
 type Plat = (typeof PLATAFORMAS)[number]["id"];
+type Aba = "vivo" | "noticias" | "chat" | "mais";
+
+const ABAS: { id: Aba; nome: string; icone: string }[] = [
+  { id: "vivo", nome: "Ao vivo", icone: "◉" },
+  { id: "noticias", nome: "Notícias", icone: "☰" },
+  { id: "chat", nome: "Chat", icone: "💬" },
+  { id: "mais", nome: "Mais", icone: "⋯" },
+];
+
+// Cores das três plataformas no placar (tons próprios, sem logotipos).
+const COR_PLAT: Record<string, string> = { whatsapp: "#3ccf8e", instagram: "#e86fb0", facebook: "#6fa8ff" };
 
 const DICAS = [
   ["Proxy reverso na frente do site", "esconde o servidor, barra bots e segura picos"],
@@ -30,6 +41,9 @@ export function Painel({ inicial }: { inicial: Panorama }) {
   const [plat, setPlat] = useState<Plat | null>(null);
   const [busca, setBusca] = useState("");
   const [limite, setLimite] = useState(POR_PAGINA);
+  const [ate, setAte] = useState<number | null>(null); // null = ao vivo; número = reprise até esse instante
+  const [aba, setAba] = useState<Aba>("vivo");
+  const [ativos, setAtivos] = useState<number | null>(null);
   const vistos = useRef(new Set(inicial.artigos.map((a) => a.id)));
   const [novos, setNovos] = useState<Set<string>>(new Set());
 
@@ -58,22 +72,39 @@ export function Painel({ inicial }: { inicial: Panorama }) {
     };
   }, []);
 
+  // Na reprise, tudo (mapa, placar, feed, ranking) mostra só o que já tinha saído até o ponteiro.
+  const visiveis = useMemo(() => (ate === null ? p.artigos : p.artigos.filter((a) => +new Date(a.publicadoEm) <= ate)), [p.artigos, ate]);
+  const porPais = useMemo(() => {
+    if (ate === null) return p.porPais;
+    const c: Record<string, number> = {};
+    for (const a of visiveis) if (a.paisVeiculo) c[a.paisVeiculo] = (c[a.paisVeiculo] ?? 0) + 1;
+    return c;
+  }, [ate, p.porPais, visiveis]);
+  const internacional = ate === null ? p.internacional : visiveis.filter((a) => !a.paisVeiculo).length;
+
   const filtrados = useMemo(() => {
     const q = busca.trim().toLowerCase();
     const re = plat ? PLATAFORMAS.find((x) => x.id === plat)!.re : null;
-    return p.artigos.filter(
+    return visiveis.filter(
       (a) =>
         (!pais || (pais === "INT" ? !a.paisVeiculo : a.paisVeiculo === pais)) &&
         (!re || re.test(a.titulo)) &&
         (!q || a.titulo.toLowerCase().includes(q) || a.fonte.toLowerCase().includes(q)),
     );
-  }, [p.artigos, pais, plat, busca]);
+  }, [visiveis, pais, plat, busca]);
 
-  const ranking = useMemo(() => Object.entries(p.porPais).sort((a, b) => b[1] - a[1]), [p.porPais]);
-  const idiomas = useMemo(() => new Set(p.artigos.map((a) => a.idioma)).size, [p.artigos]);
-  const primeira = p.artigos.at(-1);
+  const placar = useMemo(
+    () =>
+      PLATAFORMAS.filter((x) => COR_PLAT[x.id]).map((x) => ({ ...x, n: visiveis.filter((a) => x.re.test(a.titulo)).length, cor: COR_PLAT[x.id] })),
+    [visiveis],
+  );
+  const totalMencoes = placar.reduce((s, x) => s + x.n, 0) || 1;
+
+  const ranking = useMemo(() => Object.entries(porPais).sort((a, b) => b[1] - a[1]), [porPais]);
+  const idiomas = useMemo(() => new Set(visiveis.map((a) => a.idioma)).size, [visiveis]);
   const fontesOk = p.fontes.filter((f) => f.ok).length;
   const fim = agora ? new Date(Math.max(agora, +new Date(p.atualizadoEm))).toISOString() : p.atualizadoEm;
+  const aoAtivos = useCallback((n: number) => setAtivos(n), []);
 
   const filtroAtivo = pais || plat || busca;
   const limpar = () => {
@@ -82,206 +113,291 @@ export function Painel({ inicial }: { inicial: Panorama }) {
     setBusca("");
     setLimite(POR_PAGINA);
   };
+  const escolherPais = (iso: string | null) => {
+    setPais(iso);
+    setLimite(POR_PAGINA);
+  };
 
   return (
-    <div className="pagina">
-      <header className="topo">
+    <div className="app" data-aba={aba}>
+      <header className="barra">
         <Image src="/marca/centralia-logo-compacto-dark.svg" alt="Centralia" className="logo" width={131} height={34} priority unoptimized />
-        <div className="ao-vivo" title="O painel busca notícias novas sozinho">
-          <span className="pulso" aria-hidden /> Ao vivo
-          <span className="mono">· atualizado {agora ? haQuanto(p.atualizadoEm, agora) : `às ${horaBR(p.atualizadoEm)}`}</span>
+        <div className="barra-vivo">
+          <span className="selo-ao-vivo">
+            <span className="pulso" aria-hidden /> AO VIVO
+          </span>
+          <Cronometro desde={EVENTO.primeirosRelatos} />
+        </div>
+        <div className="barra-dir">
+          {ativos !== null && ativos > 0 && (
+            <button className="espectadores" onClick={() => setAba("chat")} title="Pessoas que escreveram no chat nos últimos 10 minutos">
+              <span className="ponto-vivo" aria-hidden />
+              <b className="mono">{ativos}</b> no chat agora
+            </button>
+          )}
           {erro && <span className="falha-rede">sem conexão, tentando de novo</span>}
-          <a href="#chat" className="ir-chat">
-            Chat ao vivo ↓
-          </a>
+          <Compartilhar />
         </div>
       </header>
 
-      <section className="abertura">
-        <p className="data mono">14/12/2026 · madrugada no Brasil</p>
-        <h1>
-          {EVENTO.titulo}
-          <span>{EVENTO.subtitulo}</span>
-        </h1>
-        <p className="lead">
-          WhatsApp, Instagram e Facebook caíram ao mesmo tempo. Aqui você vê, em tempo real, onde o mundo está noticiando a queda, a que horas e por
-          quais veículos.
-        </p>
-        <div className="estado" role="status">
-          <span className="estado-icone" aria-hidden>
-            !
-          </span>
-          <div>
-            <strong>Causa: não divulgada pela Meta</strong>
-            <span>{EVENTO.aviso}</span>
-          </div>
-        </div>
-      </section>
-
-      <section className="numeros" aria-label="Resumo">
-        <div className="numero">
-          <b>{p.artigos.length}</b>
-          <span>notícias sobre a queda</span>
-        </div>
-        <div className="numero">
-          <b>{ranking.length}</b>
-          <span>países com veículos noticiando</span>
-        </div>
-        <div className="numero">
-          <b>{idiomas}</b>
-          <span>idiomas</span>
-        </div>
-        <div className="numero">
-          <b>{primeira ? horaBR(primeira.publicadoEm) : "—"}</b>
-          <span>primeira manchete (Brasília)</span>
-        </div>
-      </section>
-
-      <div className="grade-principal">
-        <main>
-          <section className="cartao">
-            <div className="cartao-topo">
-              <h2>Onde estão noticiando</h2>
-              <p>
-                País do veículo que publicou. Clique num país para ver só as notícias dele. Sites globais sem país definido (.com publicados em
-                vários países) ficam fora do mapa: veja o fim do ranking.
+      <div className="corpo">
+        <div className="palco-col">
+          <section className="placar zona z-vivo" aria-label="Placar">
+            <div className="placar-titulo">
+              <h1>
+                Blackout <span>{EVENTO.manchete}</span>
+              </h1>
+              <p className="placar-atualizado mono">
+                {ate === null ? `atualizado ${agora ? haQuanto(p.atualizadoEm, agora) : `às ${horaBR(p.atualizadoEm)}`}` : `reprise · ${horaBR(ate)}`}
               </p>
+              <dl className="placar-numeros">
+                <div>
+                  <dt>notícias</dt>
+                  <dd className="mono">{visiveis.length}</dd>
+                </div>
+                <div>
+                  <dt>países</dt>
+                  <dd className="mono">{ranking.length}</dd>
+                </div>
+                <div>
+                  <dt>idiomas</dt>
+                  <dd className="mono">{idiomas}</dd>
+                </div>
+              </dl>
             </div>
-            <Mapa porPais={p.porPais} selecionado={pais} onSelecionar={(iso) => (setPais(iso), setLimite(POR_PAGINA))} />
-          </section>
-
-          <section className="cartao">
-            <div className="cartao-topo">
-              <h2>Ritmo da cobertura</h2>
-              <p>Notícias novas a cada 15 minutos, hora de Brasília{filtroAtivo ? " (com os filtros aplicados)" : ""}.</p>
-            </div>
-            <Linha datas={filtrados.map((a) => a.publicadoEm)} inicio={p.inicio} fim={fim} />
-          </section>
-
-          <section className="cartao" aria-labelledby="t-feed">
-            <div className="cartao-topo">
-              <h2 id="t-feed">Últimas notícias</h2>
-              <p>
-                {filtrados.length} de {p.artigos.length}
-                {pais ? ` · ${pais === "INT" ? "veículos internacionais" : nomePais(pais)}` : ""}
-              </p>
-            </div>
-            <div className="filtros">
-              <div className="chips" role="group" aria-label="Plataforma">
-                <button className={!plat ? "chip ativo" : "chip"} onClick={() => setPlat(null)}>
-                  Todas
-                </button>
-                {PLATAFORMAS.map((x) => (
-                  <button key={x.id} className={plat === x.id ? "chip ativo" : "chip"} onClick={() => setPlat(plat === x.id ? null : x.id)}>
-                    {x.nome}
+            <div className="disputa" aria-label="Plataformas mais citadas nas manchetes">
+              <div className="disputa-rotulos">
+                {placar.map((x) => (
+                  <button
+                    key={x.id}
+                    className={plat === x.id ? "disputa-item ativo" : "disputa-item"}
+                    onClick={() => (setPlat(plat === x.id ? null : x.id), setAba("noticias"))}
+                    title={`Ver só manchetes que citam ${x.nome}`}
+                  >
+                    <i style={{ background: x.cor }} aria-hidden />
+                    <strong>{x.nome}</strong>
+                    <span className="mono">{Math.round((x.n / totalMencoes) * 100)}%</span>
                   </button>
                 ))}
               </div>
-              <input className="busca" type="search" placeholder="Buscar no título ou veículo" value={busca} onChange={(e) => setBusca(e.target.value)} />
-              {filtroAtivo && (
-                <button className="limpar" onClick={limpar}>
-                  Limpar filtros
+              <div className="disputa-barra" aria-hidden>
+                {placar.map((x) => (
+                  <i key={x.id} style={{ width: `${(x.n / totalMencoes) * 100}%`, background: x.cor }} />
+                ))}
+              </div>
+              <p className="disputa-nota">Participação de cada app nas menções das manchetes</p>
+            </div>
+          </section>
+
+          <div className="estado zona z-vivo" role="status">
+            <span className="estado-icone" aria-hidden>
+              !
+            </span>
+            <div>
+              <strong>Causa: não divulgada pela Meta.</strong> <span>{EVENTO.aviso}</span>
+            </div>
+          </div>
+
+          <section className="cartao palco zona z-vivo" aria-labelledby="t-mapa">
+            <div className="cartao-topo palco-topo">
+              <h2 id="t-mapa">Onde estão noticiando</h2>
+              <p>País do veículo. Toque num país para ver as notícias dele.</p>
+            </div>
+            <Mapa porPais={porPais} selecionado={pais} onSelecionar={(iso) => (escolherPais(iso), iso && setAba("noticias"))} />
+            <Reprise datas={p.artigos.map((a) => a.publicadoEm)} inicio={p.inicio} fim={fim} ate={ate} onAte={setAte} />
+          </section>
+
+          <div className="sub-grade">
+            <section className="cartao zona z-noticias" aria-labelledby="t-feed">
+              <div className="cartao-topo">
+                <h2 id="t-feed">Últimas notícias</h2>
+                <p>
+                  {filtrados.length} de {visiveis.length}
+                  {pais ? ` · ${pais === "INT" ? "veículos internacionais" : nomePais(pais)}` : ""}
+                  {ate !== null ? ` · até ${horaBR(ate)}` : ""}
+                </p>
+              </div>
+              <div className="filtros">
+                <div className="chips" role="group" aria-label="Plataforma">
+                  <button className={!plat ? "chip ativo" : "chip"} onClick={() => setPlat(null)}>
+                    Todas
+                  </button>
+                  {PLATAFORMAS.map((x) => (
+                    <button key={x.id} className={plat === x.id ? "chip ativo" : "chip"} onClick={() => setPlat(plat === x.id ? null : x.id)}>
+                      {x.nome}
+                    </button>
+                  ))}
+                </div>
+                <input className="busca" type="search" placeholder="Buscar no título ou veículo" value={busca} onChange={(e) => setBusca(e.target.value)} />
+                {filtroAtivo && (
+                  <button className="limpar" onClick={limpar}>
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+              <ol className="feed">
+                {filtrados.slice(0, limite).map((a) => (
+                  <Item key={a.id} a={a} agora={agora} nova={novos.has(a.id)} />
+                ))}
+              </ol>
+              {filtrados.length === 0 && <p className="vazio">Nenhuma notícia com esses filtros.</p>}
+              {filtrados.length > limite && (
+                <button className="mais" onClick={() => setLimite((l) => l + POR_PAGINA)}>
+                  Mostrar mais {Math.min(POR_PAGINA, filtrados.length - limite)}
                 </button>
               )}
-            </div>
-            <ol className="feed">
-              {filtrados.slice(0, limite).map((a) => (
-                <Item key={a.id} a={a} agora={agora} nova={novos.has(a.id)} />
-              ))}
-            </ol>
-            {filtrados.length === 0 && <p className="vazio">Nenhuma notícia com esses filtros.</p>}
-            {filtrados.length > limite && (
-              <button className="mais" onClick={() => setLimite((l) => l + POR_PAGINA)}>
-                Mostrar mais {Math.min(POR_PAGINA, filtrados.length - limite)}
-              </button>
-            )}
-          </section>
-        </main>
+            </section>
 
-        <aside>
-          <Chat />
+            <div className="lateral zona z-mais">
+              <section className="cartao">
+                <div className="cartao-topo">
+                  <h2>Países que mais noticiaram</h2>
+                </div>
+                <ol className="ranking">
+                  {ranking.map(([iso, n]) => (
+                    <li key={iso}>
+                      <button className={pais === iso ? "ativo" : ""} onClick={() => (escolherPais(pais === iso ? null : iso), setAba("noticias"))}>
+                        <span className="sigla mono">{iso}</span>
+                        <span className="nome">{nomePais(iso)}</span>
+                        <span className="trilho" aria-hidden>
+                          <i style={{ width: `${(n / ranking[0][1]) * 100}%`, background: corDe(n) }} />
+                        </span>
+                        <span className="mono qtd">{n}</span>
+                      </button>
+                    </li>
+                  ))}
+                  {internacional > 0 && (
+                    <li>
+                      <button className={pais === "INT" ? "ativo" : ""} onClick={() => (escolherPais(pais === "INT" ? null : "INT"), setAba("noticias"))}>
+                        <span className="sigla mono">—</span>
+                        <span className="nome">Internacionais / sem país</span>
+                        <span className="trilho" aria-hidden />
+                        <span className="mono qtd">{internacional}</span>
+                      </button>
+                    </li>
+                  )}
+                </ol>
+              </section>
 
-          <section className="cartao">
-            <div className="cartao-topo">
-              <h2>Países que mais noticiaram</h2>
-            </div>
-            <ol className="ranking">
-              {ranking.map(([iso, n]) => (
-                <li key={iso}>
-                  <button className={pais === iso ? "ativo" : ""} onClick={() => (setPais(pais === iso ? null : iso), setLimite(POR_PAGINA))}>
-                    <span className="sigla mono">{iso}</span>
-                    <span className="nome">{nomePais(iso)}</span>
-                    <span className="trilho" aria-hidden>
-                      <i style={{ width: `${(n / ranking[0][1]) * 100}%`, background: corDe(n) }} />
-                    </span>
-                    <span className="mono qtd">{n}</span>
-                  </button>
-                </li>
-              ))}
-              {p.internacional > 0 && (
-                <li>
-                  <button className={pais === "INT" ? "ativo" : ""} onClick={() => setPais(pais === "INT" ? null : "INT")}>
-                    <span className="sigla mono">—</span>
-                    <span className="nome">Internacionais / sem país</span>
-                    <span className="trilho" aria-hidden />
-                    <span className="mono qtd">{p.internacional}</span>
-                  </button>
-                </li>
-              )}
-            </ol>
-          </section>
+              <section className="cartao">
+                <div className="cartao-topo">
+                  <h2>Acompanhe na fonte</h2>
+                  <p>Relatos de usuários e status oficial, em tempo real.</p>
+                </div>
+                <ul className="links">
+                  {LINKS_AO_VIVO.map((l) => (
+                    <li key={l.url}>
+                      <a href={l.url} target="_blank" rel="noopener noreferrer">
+                        <strong>{l.nome}</strong>
+                        <span>{l.detalhe}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
 
-          <section className="cartao">
-            <div className="cartao-topo">
-              <h2>Acompanhe na fonte</h2>
-              <p>Relatos de usuários e status oficial, em tempo real.</p>
-            </div>
-            <ul className="links">
-              {LINKS_AO_VIVO.map((l) => (
-                <li key={l.url}>
-                  <a href={l.url} target="_blank" rel="noopener noreferrer">
-                    <strong>{l.nome}</strong>
-                    <span>{l.detalhe}</span>
+              <section className="cartao destaque">
+                <div className="cartao-topo">
+                  <h2>E se fosse o seu site?</h2>
+                  <p>5 cuidados para a sua empresa continuar no ar.</p>
+                </div>
+                <ol className="dicas">
+                  {DICAS.map(([t, d]) => (
+                    <li key={t}>
+                      <strong>{t}</strong>
+                      <span>{d}</span>
+                    </li>
+                  ))}
+                </ol>
+                <p className="alerta-golpe">
+                  Cuidado com golpes: nenhuma plataforma pede seu código por SMS nem manda link para &ldquo;reativar&rdquo; o app.
+                </p>
+                {EVENTO.site && (
+                  <a className="botao" href={EVENTO.site} target="_blank" rel="noopener noreferrer">
+                    Fale com a Central IA Solutions
                   </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="cartao destaque">
-            <div className="cartao-topo">
-              <h2>E se fosse o seu site?</h2>
-              <p>5 cuidados para a sua empresa continuar no ar.</p>
+                )}
+              </section>
             </div>
-            <ol className="dicas">
-              {DICAS.map(([t, d]) => (
-                <li key={t}>
-                  <strong>{t}</strong>
-                  <span>{d}</span>
-                </li>
-              ))}
-            </ol>
-            <p className="alerta-golpe">
-              Cuidado com golpes: nenhuma plataforma pede seu código por SMS nem manda link para &ldquo;reativar&rdquo; o app.
+          </div>
+
+          <footer className="rodape zona z-mais">
+            <p>
+              Fontes: Google Notícias ({p.fontes.filter((f) => f.nome.startsWith("Google")).length} edições de países) e GDELT Project. {fontesOk} de{" "}
+              {p.fontes.length} fontes responderam na última atualização. Notícias publicadas desde {horaBR(p.inicio)} de 14/12 (Brasília); manchetes
+              repetidas em vários países contam uma vez.
             </p>
-            {EVENTO.site && (
-              <a className="botao" href={EVENTO.site} target="_blank" rel="noopener noreferrer">
-                Fale com a Central IA Solutions
-              </a>
-            )}
-          </section>
+            <p>Feito por Central IA Solutions.</p>
+          </footer>
+        </div>
+
+        <aside className="chat-col zona z-chat">
+          <Chat onAtivos={aoAtivos} />
         </aside>
       </div>
 
-      <footer className="rodape">
-        <p>
-          Fontes: Google Notícias ({p.fontes.filter((f) => f.nome.startsWith("Google")).length} edições de países) e GDELT Project. {fontesOk} de{" "}
-          {p.fontes.length} fontes responderam na última atualização. Notícias publicadas desde {horaBR(p.inicio)} de 14/12 (Brasília); manchetes
-          repetidas em vários países contam uma vez.
-        </p>
-        <p>Feito por Central IA Solutions.</p>
-      </footer>
+      <nav className="abas" aria-label="Seções">
+        {ABAS.map((a) => (
+          <button key={a.id} className={aba === a.id ? "aba ativa" : "aba"} onClick={() => (setAba(a.id), window.scrollTo({ top: 0 }))} aria-current={aba === a.id}>
+            <span className="aba-icone" aria-hidden>
+              {a.icone}
+            </span>
+            {a.nome}
+            {a.id === "chat" && ativos ? <span className="aba-badge mono">{ativos}</span> : null}
+          </button>
+        ))}
+      </nav>
     </div>
+  );
+}
+
+/** Cronômetro da transmissão: conta desde os primeiros relatos, de segundo em segundo. */
+function Cronometro({ desde }: { desde: string }) {
+  const [agora, setAgora] = useState<number | null>(null);
+  useEffect(() => {
+    const tic = () => setAgora(Date.now());
+    const t0 = setTimeout(tic, 0);
+    const t = setInterval(tic, 1000);
+    return () => (clearTimeout(t0), clearInterval(t));
+  }, []);
+  if (agora === null) return <span className="cronometro mono">--:--:--</span>;
+  const s = Math.max(0, Math.floor((agora - +new Date(desde)) / 1000));
+  const hms = [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0")).join(":");
+  return (
+    <span className="cronometro" title={`Tempo desde os primeiros relatos de falha (${horaBR(desde)} de Brasília)`}>
+      <b className="mono">{hms}</b> <span>desde os primeiros relatos</span>
+    </span>
+  );
+}
+
+/** Botão de compartilhar: menu nativo do celular; no computador, abre o WhatsApp com a mensagem pronta. */
+function Compartilhar() {
+  const [copiado, setCopiado] = useState(false);
+  async function compartilhar() {
+    const url = `${location.origin}/?utm_source=compartilhar&utm_medium=botao`;
+    const texto = "🔴 Blackout ao vivo: acompanhe a queda do WhatsApp, Instagram e Facebook pelo mundo";
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: document.title, text: texto, url });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    const janela = window.open(`https://wa.me/?text=${encodeURIComponent(`${texto}\n${url}`)}`, "_blank", "noopener");
+    if (!janela) {
+      await navigator.clipboard?.writeText(url).catch(() => {});
+      setCopiado(true);
+      setTimeout(() => setCopiado(false), 2500);
+    }
+  }
+  return (
+    <button className="compartilhar" onClick={compartilhar}>
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+        <path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span>{copiado ? "Link copiado" : "Compartilhar"}</span>
+    </button>
   );
 }
 

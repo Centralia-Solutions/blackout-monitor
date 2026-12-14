@@ -5,6 +5,10 @@ export const EVENTO = {
   // Só entram notícias publicadas a partir daqui: 14/12/2026 às 0h30 de Brasília (03:30 UTC).
   // Os primeiros relatos no Downdetector Brasil foram por volta de 0h50.
   inicio: "2026-12-14T03:30:00Z",
+  // Primeiros relatos no Downdetector Brasil (0h50 de Brasília): o cronômetro da transmissão conta daqui.
+  primeirosRelatos: "2026-12-14T03:50:00Z",
+  // Frase do placar no topo. Troque quando a situação mudar (ex.: "Serviços voltando aos poucos").
+  manchete: "WhatsApp, Instagram e Facebook fora do ar",
   aviso:
     "A Meta ainda não divulgou a causa nem uma previsão oficial de normalização. Os números do Downdetector são relatos de usuários, não medição da falha. As manchetes são dos veículos e não foram verificadas por nós.",
   // Endereço do site da Central IA Solutions (vazio = esconde o botão).

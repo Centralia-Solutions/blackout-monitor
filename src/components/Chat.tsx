@@ -23,7 +23,13 @@ export function Avatar({ nome, avatar, tamanho = 36 }: { nome: string; avatar: s
   );
 }
 
-export function Chat() {
+/** Pessoas diferentes que escreveram nos últimos 10 min: o "acompanhando agora" honesto, sem rastrear ninguém. */
+function ativos(msgs: Msg[], agora: number) {
+  const limite = agora - 10 * 60 * 1000;
+  return new Set(msgs.filter((m) => +new Date(m.created.replace(" ", "T")) >= limite).map((m) => m.autor)).size;
+}
+
+export function Chat({ onAtivos }: { onAtivos?: (n: number) => void }) {
   const [eu, setEu] = useState<Personagem | null>(null);
   const [urlPb, setUrlPb] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
@@ -80,6 +86,14 @@ export function Chat() {
   }, [urlPb]);
 
   useEffect(() => {
+    if (!onAtivos) return;
+    const contar = () => onAtivos(ativos(msgs, Date.now()));
+    contar();
+    const t = setInterval(contar, 30_000);
+    return () => clearInterval(t);
+  }, [msgs, onAtivos]);
+
+  useEffect(() => {
     const el = lista.current;
     if (el && colado.current) el.scrollTop = el.scrollHeight;
   }, [msgs]);
@@ -114,7 +128,7 @@ export function Chat() {
       <div className="cartao-topo chat-topo">
         <div>
           <h2 id="t-chat">Chat ao vivo</h2>
-          <p>Converse com quem está acompanhando a queda.</p>
+          <p>Comente a queda com quem está acompanhando.</p>
         </div>
         <span className={`conexao ${conexao === "ao vivo" ? "ok" : ""}`}>
           <span className="ponto" aria-hidden /> {conexao}

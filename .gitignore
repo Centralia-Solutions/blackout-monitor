@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# prévia gerada pelo recortador de avatares
+/tools/avatares/previa.png
