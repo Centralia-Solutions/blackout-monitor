@@ -142,6 +142,13 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .msg-meta { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--texto-3); }
 .msg-meta strong { font-size: 13px; color: var(--texto); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-corpo p { font-size: 14px; overflow-wrap: anywhere; margin-top: 1px; }
+/* Agentes de IA: selo e balão próprios, nunca confundíveis com visitantes */
+.avatar-ia { background: linear-gradient(135deg, #7c5cff, #3d73db); letter-spacing: 0.02em; }
+.avatar-atlas { background: linear-gradient(135deg, #12a594, #3d73db); }
+.msg.ia .msg-corpo { background: rgba(124, 92, 255, 0.12); border-color: rgba(124, 92, 255, 0.4); border-style: dashed; }
+.selo-ia { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; padding: 1px 6px; border-radius: 999px; background: #7c5cff; color: #fff; line-height: 16px; flex: none; cursor: help; }
+.chat-ia-nota { display: block; margin-top: 4px; font-size: 12px; color: var(--texto-3); }
+.chat-tentar { color: var(--texto); text-decoration: underline; font-size: 13px; padding: 0; background: none; }
 .denunciar { margin-left: auto; font-size: 12px; color: var(--texto-3); opacity: 0; }
 .msg:hover .denunciar, .denunciar:focus-visible, .denunciar:disabled { opacity: 1; }
 .denunciar:hover { color: var(--erro); }

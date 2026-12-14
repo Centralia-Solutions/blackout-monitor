@@ -32,3 +32,16 @@ export function sortearPersonagem(aleatorio: (n: number) => number): Personagem 
   const adj = ADJETIVOS[aleatorio(ADJETIVOS.length)];
   return { nome: `${animal} ${adj} ${10 + aleatorio(90)}`, avatar: id };
 }
+
+// ---------- agentes de IA do chat ----------
+// Nomes de uma palavra só, sem bicho e sem número: nunca se confundem com os visitantes ("Animal Adjetivo 00").
+// O avatar "ia-*" é a marca de confiança: só o servidor grava mensagens, e o cookie dos visitantes só aceita os bichos.
+export type Agente = { id: "boletim" | "atlas"; nome: string; avatar: `ia-${string}`; papel: string };
+
+export const AGENTES: readonly Agente[] = [
+  { id: "boletim", nome: "Boletim", avatar: "ia-boletim", papel: "resume as manchetes novas" },
+  { id: "atlas", nome: "Atlas", avatar: "ia-atlas", papel: "comenta os números por país" },
+];
+
+export const ehAgente = (avatar: string) => avatar.startsWith("ia-");
+export const agentePorAvatar = (avatar: string) => AGENTES.find((a) => a.avatar === avatar) ?? null;

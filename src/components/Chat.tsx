@@ -1,81 +1,142 @@
 "use client";
 
-import PocketBase, { type RecordModel } from "pocketbase";
 import { useEffect, useRef, useState } from "react";
 import { LIMITE_CARACTERES } from "@/lib/chat/moderacao";
-import type { Personagem } from "@/lib/chat/personagens";
+import { AGENTES, type Personagem, ehAgente } from "@/lib/chat/personagens";
 import { horaBR } from "@/lib/formato";
 import { Avatar } from "./Avatar";
 import { PilhaPresenca, type Presenca } from "./Presenca";
 
 type Msg = { id: string; autor: string; avatar: string; texto: string; created: string };
-type Conexao = "conectando" | "ao vivo" | "reconectando" | "desligado";
+type Conexao = "conectando" | "ao vivo" | "reconectando";
+
 const MAX_NA_TELA = 150;
+/** Consulta das mensagens: a cada 4 s com a aba visível; em falha, espera cada vez mais (até 30 s). */
+const CONSULTA_MS = 4_000;
+/** Tique dos agentes de IA: cada página aberta pergunta ao servidor, em média a cada 60 s, se é hora de falar. */
+const TIQUE_IA_MS = 60_000;
 
-const paraMsg = (r: RecordModel): Msg => ({ id: r.id, autor: r.autor, avatar: r.avatar, texto: r.texto, created: r.created });
+const instante = (m: Msg) => +new Date(m.created.replace(" ", "T"));
 
-/** Pessoas diferentes que escreveram nos últimos 10 min: o "acompanhando agora" honesto, sem rastrear ninguém. */
+/** Pessoas diferentes que escreveram nos últimos 10 min: o "acompanhando agora" honesto. Agentes de IA não contam. */
 function ativos(msgs: Msg[], agora: number) {
   const limite = agora - 10 * 60 * 1000;
-  return new Set(msgs.filter((m) => +new Date(m.created.replace(" ", "T")) >= limite).map((m) => m.autor)).size;
+  return new Set(msgs.filter((m) => !ehAgente(m.avatar) && instante(m) >= limite).map((m) => m.autor)).size;
+}
+
+/**
+ * A lista do servidor manda (inclui remoções por denúncia); só somam as mensagens locais mais novas que ela,
+ * como a que a pessoa acabou de enviar e que o cache da CDN ainda não traz.
+ */
+function mesclar(locais: Msg[], doServidor: Msg[]): Msg[] {
+  const maisNova = doServidor.length ? instante(doServidor[doServidor.length - 1]) : 0;
+  const ids = new Set(doServidor.map((m) => m.id));
+  const pendentes = locais.filter((m) => !ids.has(m.id) && instante(m) > maisNova);
+  const juntas = [...doServidor, ...pendentes].slice(-MAX_NA_TELA);
+  const iguais = juntas.length === locais.length && juntas.every((m, i) => m.id === locais[i].id);
+  return iguais ? locais : juntas;
 }
 
 export function Chat({
   eu,
-  urlPb,
-  falhou,
+  semPersonagem,
+  comIa,
+  onTentarDeNovo,
   presenca,
   onAtivos,
 }: {
   eu: Personagem | null;
-  urlPb: string | null;
-  falhou: boolean;
+  /** A busca do personagem falhou depois das novas tentativas. */
+  semPersonagem: boolean;
+  /** Há agentes de IA ligados no servidor. */
+  comIa: boolean;
+  onTentarDeNovo: () => void;
   presenca: Presenca | null;
   onAtivos?: (n: number) => void;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [estadoPb, setConexao] = useState<Conexao>("conectando");
-  const conexao: Conexao = falhou ? "desligado" : estadoPb;
+  const [conexao, setConexao] = useState<Conexao>("conectando");
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [denunciadas, setDenunciadas] = useState<Set<string>>(new Set());
   const lista = useRef<HTMLOListElement>(null);
   const colado = useRef(true); // só rola sozinho se a pessoa estiver no fim da conversa
+  const recarregar = useRef<() => void>(() => {});
 
+  // Mensagens por consulta ao próprio site (/api/chat/mensagens), sem depender do tempo real do PocketBase.
   useEffect(() => {
-    if (!urlPb) return;
-    const cliente = new PocketBase(urlPb);
-    cliente.autoCancellation(false);
     let vivo = true;
-    const col = cliente.collection("mensagens");
+    let falhas = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let emCurso = false;
 
-    const carregar = () =>
-      col
-        .getList(1, 60, { sort: "-created" })
-        .then((r) => vivo && setMsgs(r.items.map(paraMsg).reverse()))
-        .catch(() => vivo && setConexao("reconectando"));
+    const agendar = () => {
+      clearTimeout(timer);
+      timer = setTimeout(carregar, falhas ? Math.min(30_000, CONSULTA_MS * 2 ** falhas) : CONSULTA_MS);
+    };
 
-    carregar();
-    col
-      .subscribe("*", (e) => {
+    async function carregar() {
+      if (!vivo || emCurso) return;
+      if (document.visibilityState !== "visible") return agendar();
+      emCurso = true;
+      try {
+        const r = await fetch("/api/chat/mensagens", { signal: AbortSignal.timeout(8_000) });
+        if (!r.ok) throw new Error(String(r.status));
+        const { mensagens } = (await r.json()) as { mensagens: Msg[] };
         if (!vivo) return;
-        if (e.action === "create") setMsgs((m) => (m.some((x) => x.id === e.record.id) ? m : [...m, paraMsg(e.record)].slice(-MAX_NA_TELA)));
-        if (e.action === "delete") setMsgs((m) => m.filter((x) => x.id !== e.record.id));
-      })
-      .then(() => vivo && setConexao("ao vivo"))
-      .catch(() => vivo && setConexao("reconectando"));
-    // Ao reconectar (rede caiu, aba dormiu), recarrega o que perdeu.
-    cliente.realtime.onDisconnect = () => vivo && setConexao("reconectando");
-    const aoVoltar = () => document.visibilityState === "visible" && carregar().then(() => vivo && setConexao("ao vivo"));
-    document.addEventListener("visibilitychange", aoVoltar);
+        falhas = 0;
+        setMsgs((atuais) => mesclar(atuais, mensagens));
+        setConexao("ao vivo");
+      } catch {
+        falhas++;
+        if (vivo && falhas >= 2) setConexao("reconectando");
+      } finally {
+        emCurso = false;
+        if (vivo) agendar();
+      }
+    }
 
+    recarregar.current = () => {
+      falhas = 0;
+      carregar();
+    };
+    carregar();
+    const aoVoltar = () => document.visibilityState === "visible" && recarregar.current();
+    document.addEventListener("visibilitychange", aoVoltar);
     return () => {
       vivo = false;
+      clearTimeout(timer);
       document.removeEventListener("visibilitychange", aoVoltar);
-      col.unsubscribe("*").catch(() => {});
     };
-  }, [urlPb]);
+  }, []);
+
+  // Tique dos agentes de IA. O servidor decide se alguém fala (ritmo, silêncio com visitantes conversando, trava).
+  useEffect(() => {
+    if (!eu || !comIa) return;
+    let vivo = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const agendar = () => {
+      timer = setTimeout(tique, TIQUE_IA_MS * (0.5 + Math.random())); // espalha os tiques das várias páginas
+    };
+    async function tique() {
+      if (!vivo) return;
+      if (document.visibilityState === "visible") {
+        try {
+          const r = await fetch("/api/chat/agentes", { method: "POST", signal: AbortSignal.timeout(35_000) });
+          if (r.ok && ((await r.json()) as { falou?: boolean }).falou) recarregar.current();
+        } catch {
+          /* sem problema: o próximo tique tenta de novo */
+        }
+      }
+      if (vivo) agendar();
+    }
+    timer = setTimeout(tique, 5_000 + Math.random() * 10_000);
+    return () => {
+      vivo = false;
+      clearTimeout(timer);
+    };
+  }, [eu, comIa]);
 
   useEffect(() => {
     if (!onAtivos) return;
@@ -96,11 +157,21 @@ export function Chat({
     setEnviando(true);
     setAviso(null);
     try {
-      const r = await fetch("/api/chat/mensagens", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ texto }) });
+      const r = await fetch("/api/chat/mensagens", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ texto }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const corpo = (await r.json().catch(() => null)) as { motivo?: string; mensagem?: Msg } | null;
       if (r.ok) {
         setTexto("");
         colado.current = true;
-      } else setAviso(((await r.json().catch(() => null)) as { motivo?: string } | null)?.motivo ?? "Não foi possível enviar.");
+        const nova = corpo?.mensagem;
+        if (nova) setMsgs((m) => (m.some((x) => x.id === nova.id) ? m : [...m, nova].slice(-MAX_NA_TELA)));
+        // Se for pergunta, um agente pode responder em alguns segundos: consulta de novo logo.
+        if (comIa) setTimeout(() => recarregar.current(), 6_000);
+      } else setAviso(corpo?.motivo ?? "Não foi possível enviar.");
     } catch {
       setAviso("Sem conexão. Tente de novo.");
     } finally {
@@ -114,13 +185,24 @@ export function Chat({
   }
 
   const restante = LIMITE_CARACTERES - [...texto].length;
+  const nomesIa = AGENTES.map((a) => a.nome).join(" e ");
 
   return (
     <section className="cartao chat" id="chat" aria-labelledby="t-chat">
       <div className="cartao-topo chat-topo">
         <div>
           <h2 id="t-chat">Chat ao vivo</h2>
-          <p>Comente a queda com quem está acompanhando.</p>
+          <p>
+            Comente a queda com quem está acompanhando.
+            {comIa && (
+              <>
+                {" "}
+                <span className="chat-ia-nota">
+                  {nomesIa} são agentes de IA: falam só com base nos dados deste painel. Pergunte a eles.
+                </span>
+              </>
+            )}
+          </p>
         </div>
         <span className={`conexao ${conexao === "ao vivo" ? "ok" : ""}`}>
           <span className="ponto" aria-hidden /> {conexao}
@@ -138,8 +220,8 @@ export function Chat({
       >
         {msgs.length === 0 && (
           <li className="chat-vazio">
-            {conexao === "desligado" ? (
-              "Chat indisponível."
+            {conexao === "conectando" ? (
+              "Carregando a conversa…"
             ) : presenca && presenca.total > 1 ? (
               <>
                 <PilhaPresenca presenca={presenca} />
@@ -153,29 +235,38 @@ export function Chat({
             )}
           </li>
         )}
-        {msgs.map((m) => (
-          <li key={m.id} className={eu && m.autor === eu.nome ? "msg minha" : "msg"}>
-            <Avatar nome={m.autor} avatar={m.avatar} />
-            <div className="msg-corpo">
-              <div className="msg-meta">
-                <strong>{m.autor}</strong>
-                <span className="mono">{horaBR(m.created.replace(" ", "T"))}</span>
-                {!(eu && m.autor === eu.nome) && (
-                  <button
-                    className="denunciar"
-                    onClick={() => denunciar(m.id)}
-                    disabled={denunciadas.has(m.id)}
-                    title="Denunciar mensagem"
-                    aria-label={`Denunciar mensagem de ${m.autor}`}
-                  >
-                    {denunciadas.has(m.id) ? "denunciada" : "denunciar"}
-                  </button>
-                )}
+        {msgs.map((m) => {
+          const ia = ehAgente(m.avatar);
+          const minha = !ia && eu && m.autor === eu.nome;
+          return (
+            <li key={m.id} className={`msg${minha ? " minha" : ""}${ia ? " ia" : ""}`}>
+              <Avatar nome={m.autor} avatar={m.avatar} />
+              <div className="msg-corpo">
+                <div className="msg-meta">
+                  <strong>{m.autor}</strong>
+                  {ia && (
+                    <span className="selo-ia" title="Agente de inteligência artificial. Fala só com base nos dados deste painel e pode errar.">
+                      IA
+                    </span>
+                  )}
+                  <span className="mono">{horaBR(m.created.replace(" ", "T"))}</span>
+                  {!minha && (
+                    <button
+                      className="denunciar"
+                      onClick={() => denunciar(m.id)}
+                      disabled={denunciadas.has(m.id)}
+                      title="Denunciar mensagem"
+                      aria-label={`Denunciar mensagem de ${m.autor}${ia ? " (agente de IA)" : ""}`}
+                    >
+                      {denunciadas.has(m.id) ? "denunciada" : "denunciar"}
+                    </button>
+                  )}
+                </div>
+                <p>{m.texto}</p>
               </div>
-              <p>{m.texto}</p>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ol>
 
       <form className="chat-form" onSubmit={enviar}>
@@ -187,6 +278,13 @@ export function Chat({
                 Você é <strong>{eu.nome}</strong>
               </span>
             </>
+          ) : semPersonagem ? (
+            <span>
+              Não deu para preparar seu personagem.{" "}
+              <button type="button" className="chat-tentar" onClick={onTentarDeNovo}>
+                Tentar de novo
+              </button>
+            </span>
           ) : (
             <span>Preparando seu personagem…</span>
           )}
@@ -203,9 +301,9 @@ export function Chat({
             }}
             maxLength={LIMITE_CARACTERES + 20}
             rows={2}
-            placeholder="Escreva uma mensagem"
+            placeholder={comIa ? "Escreva uma mensagem ou pergunte ao Boletim e ao Atlas" : "Escreva uma mensagem"}
             aria-label="Mensagem"
-            disabled={!eu || conexao === "desligado"}
+            disabled={!eu}
           />
           <button type="submit" disabled={!eu || enviando || !texto.trim() || restante < 0}>
             Enviar

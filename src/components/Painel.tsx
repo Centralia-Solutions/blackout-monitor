@@ -50,15 +50,37 @@ export function Painel({ inicial }: { inicial: Panorama }) {
   const [eu, setEu] = useState<Personagem | null>(null);
   const [urlPb, setUrlPb] = useState<string | null>(null);
   const [semChat, setSemChat] = useState(false);
+  const [comIa, setComIa] = useState(false);
+  const [tentativa, setTentativa] = useState(0);
   useEffect(() => {
-    fetch("/api/chat/eu")
-      .then((r) => (r.ok ? (r.json() as Promise<Personagem & { pb: string }>) : Promise.reject(r.status)))
-      .then(({ pb, ...p }) => {
-        setEu(p);
-        setUrlPb(pb);
-      })
-      .catch(() => setSemChat(true));
-  }, []);
+    // Prazo por pedido e novas tentativas: uma função fria ou uma rede lenta não deixam mais o chat
+    // parado em "Preparando seu personagem…".
+    let vivo = true;
+    (async () => {
+      for (const espera of [0, 2_000, 5_000, 10_000]) {
+        if (espera) await new Promise((ok) => setTimeout(ok, espera));
+        if (!vivo) return;
+        try {
+          const r = await fetch("/api/chat/eu", { signal: AbortSignal.timeout(10_000), cache: "no-store" });
+          if (r.status === 503) break; // chat sem configuração no servidor: tentar de novo não adianta
+          if (!r.ok) continue;
+          const { pb, ia, ...p } = (await r.json()) as Personagem & { pb: string; ia?: boolean };
+          if (!vivo) return;
+          setEu(p);
+          setUrlPb(pb);
+          setComIa(Boolean(ia));
+          setSemChat(false);
+          return;
+        } catch {
+          /* tempo esgotado ou sem rede: próxima tentativa */
+        }
+      }
+      if (vivo) setSemChat(true);
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [tentativa]);
   const presenca = usePresenca(urlPb, eu);
   const vistos = useRef(new Set(inicial.artigos.map((a) => a.id)));
   const [novos, setNovos] = useState<Set<string>>(new Set());
@@ -358,7 +380,17 @@ export function Painel({ inicial }: { inicial: Panorama }) {
         </div>
 
         <aside className="chat-col zona z-chat">
-          <Chat eu={eu} urlPb={urlPb} falhou={semChat} presenca={presenca} onAtivos={aoAtivos} />
+          <Chat
+            eu={eu}
+            semPersonagem={semChat}
+            comIa={comIa}
+            onTentarDeNovo={() => {
+              setSemChat(false);
+              setTentativa((n) => n + 1);
+            }}
+            presenca={presenca}
+            onAtivos={aoAtivos}
+          />
         </aside>
       </div>
 

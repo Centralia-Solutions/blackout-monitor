@@ -40,16 +40,37 @@ export function codigoSessao(req: Request) {
   return createHmac("sha256", env("CHAT_SEGREDO")).update(`${ip}|${dia}`).digest("hex").slice(0, 40);
 }
 
+/**
+ * Endereço do PocketBase sem barra no fim e com esquema. Um PB_URL como "pb.exemplo.com/" fazia o navegador
+ * buscar "blackout.../pb.exemplo.com//api/..." e o chat nunca saía de "conectando".
+ */
+export function urlPb(): string | null {
+  const bruto = process.env.PB_URL?.trim();
+  if (!bruto) return null;
+  const comEsquema = /^https?:\/\//i.test(bruto) ? bruto : `https://${bruto}`;
+  return comEsquema.replace(/\/+$/, "");
+}
+
 // ---------- PocketBase (REST), autenticado como a conta do chat ----------
+function urlPbObrigatorio() {
+  const url = urlPb();
+  if (!url) throw new Error("Variável de ambiente ausente: PB_URL");
+  return url;
+}
+
+/** Nenhuma chamada ao PocketBase segura a resposta por mais que isso: melhor um erro claro do que um chat parado. */
+const TEMPO_PB_MS = 8000;
+
 let token: { valor: string; expira: number } | null = null;
 
 async function autenticar(forcar = false) {
   if (!forcar && token && token.expira > Date.now()) return token.valor;
-  const r = await fetch(`${env("PB_URL")}/api/collections/users/auth-with-password`, {
+  const r = await fetch(`${urlPbObrigatorio()}/api/collections/users/auth-with-password`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ identity: env("PB_CHAT_EMAIL"), password: env("PB_CHAT_SENHA") }),
     cache: "no-store",
+    signal: AbortSignal.timeout(TEMPO_PB_MS),
   });
   if (!r.ok) throw new Error(`PocketBase recusou o login do chat (${r.status})`);
   const { token: valor } = (await r.json()) as { token: string };
@@ -58,10 +79,11 @@ async function autenticar(forcar = false) {
 }
 
 export async function pb<T = unknown>(caminho: string, init: RequestInit = {}, tentativa = 0): Promise<{ status: number; dado: T }> {
-  const r = await fetch(`${env("PB_URL")}${caminho}`, {
+  const r = await fetch(`${urlPbObrigatorio()}${caminho}`, {
     ...init,
     headers: { "content-type": "application/json", authorization: await autenticar(tentativa > 0), ...init.headers },
     cache: "no-store",
+    signal: init.signal ?? AbortSignal.timeout(TEMPO_PB_MS),
   });
   if ((r.status === 401 || r.status === 403) && tentativa === 0) return pb<T>(caminho, init, 1);
   const texto = await r.text();
