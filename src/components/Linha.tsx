@@ -23,7 +23,11 @@ export function Linha({ datas, inicio, fim }: { datas: string[]; inicio: string;
   }, [datas, inicio, fim]);
 
   const w = (L - M.l - M.r) / caixas.length;
-  const yMax = Math.ceil(max / 4) * 4;
+  // Teto "redondo" (1, 2 ou 5 × 10ⁿ) para as marcas do eixo ficarem legíveis.
+  const passoBruto = max / 2;
+  const mag = 10 ** Math.floor(Math.log10(passoBruto));
+  const passo = [1, 2, 5, 10].map((k) => k * mag).find((v) => v >= passoBruto)!;
+  const yMax = passo * 2;
   const y = (v: number) => M.t + (A - M.t - M.b) * (1 - v / yMax);
   const base = y(0);
   const ticks = [0, yMax / 2, yMax];

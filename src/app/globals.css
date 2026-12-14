@@ -38,7 +38,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 
 .pagina { max-width: 1320px; margin: 0 auto; padding: 24px 32px 48px; }
 
-.topo { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--hairline); }
+.topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--hairline); }
 .logo { height: 34px; width: auto; }
 .ao-vivo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 15px; }
 .ao-vivo .mono { font-weight: 500; font-size: 13px; color: var(--texto-2); }
@@ -114,7 +114,7 @@ main, aside { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .item-meta { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--texto-3); }
 .hora { color: var(--primary-light); font-size: 13px; }
 .selo-nova { font-size: 12px; font-weight: 600; color: var(--navy950); background: var(--primary-light); padding: 1px 8px; border-radius: 999px; }
-.item-titulo { display: block; margin: 3px 0 4px; font-size: 17px; font-weight: 500; line-height: 1.35; text-decoration: none; }
+.item-titulo { display: block; overflow-wrap: anywhere; margin: 3px 0 4px; font-size: 17px; font-weight: 500; line-height: 1.35; text-decoration: none; }
 .item-titulo:hover { text-decoration: underline; text-underline-offset: 3px; color: #dce8ff; }
 .item-fonte { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--texto-2); }
 .sep { color: var(--texto-3); }

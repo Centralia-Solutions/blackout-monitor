@@ -102,8 +102,26 @@ async function comTempo(url: string, ms = 9000) {
 
 type Item = { title?: string; link?: string; pubDate?: string; source?: { "#text"?: string; url?: string } | string };
 
+// Veículos nacionais conhecidos com domínio genérico (.com/.net). Agências globais (Reuters, AP, AFP) ficam de fora de propósito.
+const DOMINIOS_NACIONAIS: Record<string, string> = {
+  "nytimes.com": "US", "washingtonpost.com": "US", "cnn.com": "US", "cbsnews.com": "US", "nbcnews.com": "US",
+  "abcnews.go.com": "US", "foxnews.com": "US", "foxbusiness.com": "US", "usatoday.com": "US", "cnbc.com": "US",
+  "newsweek.com": "US", "forbes.com": "US", "businessinsider.com": "US", "axios.com": "US", "theverge.com": "US",
+  "techcrunch.com": "US", "engadget.com": "US", "androidauthority.com": "US", "tomsguide.com": "US", "macrumors.com": "US",
+  "9to5mac.com": "US", "9to5google.com": "US", "macobserver.com": "US", "parade.com": "US", "people.com": "US",
+  "thehill.com": "US", "nypost.com": "US", "latimes.com": "US", "wsj.com": "US", "bloomberg.com": "US",
+  "theguardian.com": "GB", "bbc.com": "GB", "dailymail.com": "GB", "express.co.uk": "GB", "thesun.com": "GB",
+  "globo.com": "BR", "uol.com": "BR", "terra.com": "BR", "estadao.com": "BR", "cnnbrasil.com": "BR", "metropoles.com": "BR",
+  "infobae.com": "AR", "clarin.com": "AR", "eluniversal.com": "MX", "milenio.com": "MX", "elpais.com": "ES",
+  "hindustantimes.com": "IN", "ndtv.com": "IN", "news18.com": "IN", "indiatoday.in": "IN", "timesofindia.com": "IN",
+  "livemint.com": "IN", "moneycontrol.com": "IN", "business-standard.com": "IN", "thedailystar.net": "BD",
+  "kompas.com": "ID", "detik.com": "ID", "tribunnews.com": "ID", "haberler.com": "TR", "onedio.com": "TR",
+};
+
 /** País pelo domínio de país do site (.com.br → BR, .co.uk → GB); null para .com/.net/.org etc. */
 export function paisDoDominio(host: string): string | null {
+  const conhecido = Object.keys(DOMINIOS_NACIONAIS).find((d) => host === d || host.endsWith(`.${d}`));
+  if (conhecido) return DOMINIOS_NACIONAIS[conhecido];
   const tld = host.toLowerCase().replace(/\.$/, "").split(".").pop() ?? "";
   if (tld === "uk") return "GB";
   if (tld.length !== 2 || ["tv", "io", "ai", "co", "me", "fm", "ly", "gg", "cc"].includes(tld) && !host.endsWith(".com.co") && tld !== "co") return null;

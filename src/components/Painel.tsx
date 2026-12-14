@@ -138,7 +138,10 @@ export function Painel({ inicial }: { inicial: Panorama }) {
           <section className="cartao">
             <div className="cartao-topo">
               <h2>Onde estão noticiando</h2>
-              <p>País do veículo que publicou. Clique num país para ver só as notícias dele.</p>
+              <p>
+                País do veículo que publicou. Clique num país para ver só as notícias dele. Sites globais sem país definido (.com publicados em
+                vários países) ficam fora do mapa: veja o fim do ranking.
+              </p>
             </div>
             <Mapa porPais={p.porPais} selecionado={pais} onSelecionar={(iso) => (setPais(iso), setLimite(POR_PAGINA))} />
           </section>
