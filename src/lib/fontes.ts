@@ -1,3 +1,4 @@
+import { getCache } from "@vercel/functions";
 import { XMLParser } from "fast-xml-parser";
 import countries from "i18n-iso-countries";
 import { EVENTO } from "./config";
@@ -15,7 +16,8 @@ export type Artigo = {
   origem: "google" | "gdelt";
 };
 
-export type StatusFonte = { nome: string; ok: boolean; itens: number };
+// ok: respondeu nesta atualização. guardado: não respondeu e entrou com o último resultado bom.
+export type StatusFonte = { nome: string; ok: boolean; itens: number; guardado?: boolean };
 
 // Edições do Google Notícias consultadas: país (ISO-2), parâmetros e termos de queda no idioma.
 const T = {
@@ -206,18 +208,45 @@ async function emLotes<T, R>(xs: T[], n: number, f: (x: T) => Promise<R>) {
   return out;
 }
 
+// Último resultado bom de cada fonte, no Runtime Cache da Vercel (fora dela, em memória).
+// Quando uma fonte falha (o GDELT responde 429 com frequência), ela entra com o que trouxe
+// da última vez, em vez de sumir da conta e derrubar os números do painel.
+const guardadas = getCache({ namespace: "blackout-fontes" });
+const GUARDAR_POR = 24 * 60 * 60; // s
+
+async function comUltimoBom(nome: string, buscar: () => Promise<Artigo[]>): Promise<{ status: StatusFonte; artigos: Artigo[] }> {
+  try {
+    const artigos = await buscar();
+    try {
+      await guardadas.set(nome, artigos, { ttl: GUARDAR_POR });
+    } catch {}
+    return { status: { nome, ok: true, itens: artigos.length }, artigos };
+  } catch {
+    let artigos: Artigo[] = [];
+    try {
+      const salvo = await guardadas.get(nome);
+      if (Array.isArray(salvo)) artigos = salvo as Artigo[];
+    } catch {}
+    return { status: { nome, ok: false, itens: artigos.length, guardado: artigos.length > 0 }, artigos };
+  }
+}
+
 export async function montarPanorama() {
   const inicio = +new Date(EVENTO.inicio);
-  const [google, gdelt] = await Promise.all([emLotes(EDICOES, 8, buscarEdicao), Promise.allSettled([buscarGdelt()])]);
+  const [google, gdelt] = await Promise.all([
+    emLotes(EDICOES, 8, (e) => comUltimoBom(`Google Notícias ${e.pais}`, () => buscarEdicao(e))),
+    comUltimoBom("GDELT", buscarGdelt),
+  ]);
   const fontes: StatusFonte[] = [];
   const brutos: Artigo[] = [];
   google.forEach((r, i) => {
-    fontes.push({ nome: `Google Notícias ${EDICOES[i].pais}`, ok: r.status === "fulfilled", itens: r.status === "fulfilled" ? r.value.length : 0 });
-    if (r.status === "fulfilled") brutos.push(...r.value);
+    // comUltimoBom não rejeita; o ramo "rejected" é só defesa.
+    const v = r.status === "fulfilled" ? r.value : { status: { nome: `Google Notícias ${EDICOES[i].pais}`, ok: false, itens: 0 }, artigos: [] };
+    fontes.push(v.status);
+    brutos.push(...v.artigos);
   });
-  const g = gdelt[0];
-  fontes.push({ nome: "GDELT", ok: g.status === "fulfilled", itens: g.status === "fulfilled" ? g.value.length : 0 });
-  if (g.status === "fulfilled") brutos.push(...g.value);
+  fontes.push(gdelt.status);
+  brutos.push(...gdelt.artigos);
 
   // Relevância + janela do evento + junção de duplicatas (mesmo título em várias edições).
   const porChave = new Map<string, Artigo>();

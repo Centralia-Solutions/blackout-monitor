@@ -119,6 +119,7 @@ export function Painel({ inicial }: { inicial: Panorama }) {
   const ranking = useMemo(() => Object.entries(porPais).sort((a, b) => b[1] - a[1]), [porPais]);
   const idiomas = useMemo(() => new Set(visiveis.map((a) => a.idioma)).size, [visiveis]);
   const fontesOk = p.fontes.filter((f) => f.ok).length;
+  const fontesGuardadas = p.fontes.filter((f) => f.guardado).length;
   const fim = agora ? new Date(Math.max(agora, +new Date(p.atualizadoEm))).toISOString() : p.atualizadoEm;
   const aoAtivos = useCallback((n: number) => setAtivos(n), []);
 
@@ -348,7 +349,8 @@ export function Painel({ inicial }: { inicial: Panorama }) {
           <footer className="rodape zona z-mais">
             <p>
               Fontes: Google Notícias ({p.fontes.filter((f) => f.nome.startsWith("Google")).length} edições de países) e GDELT Project. {fontesOk} de{" "}
-              {p.fontes.length} fontes responderam na última atualização. Notícias publicadas desde {horaBR(p.inicio)} de 14/12 (Brasília); manchetes
+              {p.fontes.length} fontes responderam na última atualização
+              {fontesGuardadas > 0 ? `; ${fontesGuardadas} ${fontesGuardadas === 1 ? "entrou" : "entraram"} com o último resultado recebido` : ""}. Notícias publicadas desde {horaBR(p.inicio)} de 14/12 (Brasília); manchetes
               repetidas em vários países contam uma vez.
             </p>
             <p>Feito por Central IA Solutions.</p>
