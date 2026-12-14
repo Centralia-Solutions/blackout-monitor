@@ -13,7 +13,7 @@ export const ADJETIVOS = [
 ];
 
 // Quando os avatares do Flow chegarem em public/avatares/avatar-<id>.png, mude para true.
-export const AVATARES_PRONTOS = false;
+export const AVATARES_PRONTOS = true;
 
 export type Personagem = { nome: string; avatar: string };
 

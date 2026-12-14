@@ -5,6 +5,7 @@
  * Uso (da raiz do projeto):
  *   node tools/avatares/fatiar.mjs folha1.png folha2.png   # recorta, valida e monta a prévia
  *   node tools/avatares/fatiar.mjs --check                  # só valida o que está em public/avatares
+ *   node tools/avatares/fatiar.mjs --trocar golfinho=golfinho.jpg   # troca um bicho por imagem avulsa quadrada
  *
  * Folhas: proporção 4:3, grade de 4 colunas × 3 linhas, células quadradas, sem margem externa.
  * A ordem das células (esquerda→direita, cima→baixo) segue ANIMAIS em src/lib/chat/personagens.ts:
@@ -51,7 +52,7 @@ async function recortar(folha, lista) {
     await sharp(folha)
       .extract({ left, top, width: lado, height: lado })
       .resize(LADO, LADO, { kernel: "lanczos3" })
-      .png({ compressionLevel: 9 })
+      .png({ palette: true, quality: 90, effort: 10, compressionLevel: 9 })
       .toFile(path.join(DESTINO, `avatar-${lista[i].id}.png`));
   }
 }
@@ -103,6 +104,16 @@ const args = process.argv.slice(2);
 const lista = animais();
 if (lista.length !== 2 * COLS * LINHAS) console.warn(`aviso: ${lista.length} animais em personagens.ts; as folhas têm ${2 * COLS * LINHAS} células`);
 fs.mkdirSync(DESTINO, { recursive: true });
+const iTroca = args.indexOf("--trocar");
+if (iTroca >= 0) {
+  const [id, arq] = (args[iTroca + 1] ?? "").split("=");
+  if (!lista.some((a) => a.id === id) || !arq || !fs.existsSync(arq)) { console.error("use --trocar <id>=<imagem>, com um id de ANIMAIS"); process.exit(2); }
+  const { width: w, height: h } = await sharp(arq).metadata();
+  const lado = Math.min(w, h);
+  await sharp(arq).extract({ left: Math.floor((w - lado) / 2), top: Math.floor((h - lado) / 2), width: lado, height: lado })
+    .resize(LADO, LADO, { kernel: "lanczos3" }).png({ palette: true, quality: 90, effort: 10, compressionLevel: 9 }).toFile(path.join(DESTINO, `avatar-${id}.png`));
+  args.splice(iTroca, 2, "--check");
+}
 if (!args.includes("--check")) {
   const folhas = args.filter((a) => !a.startsWith("--"));
   if (folhas.length !== 2) { console.error("informe as 2 folhas: node tools/avatares/fatiar.mjs folha1.png folha2.png"); process.exit(2); }
