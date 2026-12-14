@@ -8,7 +8,7 @@ export const EVENTO = {
   aviso:
     "A Meta ainda não divulgou a causa nem uma previsão oficial de normalização. Os números do Downdetector são relatos de usuários, não medição da falha. As manchetes são dos veículos e não foram verificadas por nós.",
   // Endereço do site da Central IA Solutions (vazio = esconde o botão).
-  site: "",
+  site: "https://centraliasolutions.com.br",
 };
 
 export const LINKS_AO_VIVO = [

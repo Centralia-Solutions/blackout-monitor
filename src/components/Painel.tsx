@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EVENTO, LINKS_AO_VIVO } from "@/lib/config";
 import type { Artigo, Panorama } from "@/lib/fontes";
 import { PLATAFORMAS, haQuanto, horaBR, nomeIdioma, nomePais } from "@/lib/formato";
+import { Chat } from "./Chat";
 import { corDe } from "./escala";
 import { Linha } from "./Linha";
 import { Mapa } from "./Mapa";
@@ -90,6 +91,9 @@ export function Painel({ inicial }: { inicial: Panorama }) {
           <span className="pulso" aria-hidden /> Ao vivo
           <span className="mono">· atualizado {agora ? haQuanto(p.atualizadoEm, agora) : `às ${horaBR(p.atualizadoEm)}`}</span>
           {erro && <span className="falha-rede">sem conexão, tentando de novo</span>}
+          <a href="#chat" className="ir-chat">
+            Chat ao vivo ↓
+          </a>
         </div>
       </header>
 
@@ -195,6 +199,8 @@ export function Painel({ inicial }: { inicial: Panorama }) {
         </main>
 
         <aside>
+          <Chat />
+
           <section className="cartao">
             <div className="cartao-topo">
               <h2>Países que mais noticiaram</h2>

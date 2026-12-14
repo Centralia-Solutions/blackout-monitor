@@ -1,0 +1,49 @@
+[
+  {
+    "name": "mensagens",
+    "type": "base",
+    "listRule": "",
+    "viewRule": "",
+    "createRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "updateRule": null,
+    "deleteRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "fields": [
+      { "name": "autor", "type": "text", "required": true, "min": 1, "max": 40 },
+      { "name": "avatar", "type": "text", "required": true, "min": 1, "max": 30 },
+      { "name": "texto", "type": "text", "required": true, "min": 1, "max": 280 },
+      { "name": "created", "type": "autodate", "onCreate": true, "onUpdate": false },
+      { "name": "updated", "type": "autodate", "onCreate": true, "onUpdate": true }
+    ],
+    "indexes": ["CREATE INDEX idx_mensagens_created ON mensagens (created)"]
+  },
+  {
+    "name": "envios",
+    "type": "base",
+    "listRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "viewRule": null,
+    "createRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "updateRule": null,
+    "deleteRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "fields": [
+      { "name": "sessao", "type": "text", "required": true, "min": 16, "max": 64 },
+      { "name": "texto", "type": "text", "required": true, "min": 1, "max": 280 },
+      { "name": "created", "type": "autodate", "onCreate": true, "onUpdate": false }
+    ],
+    "indexes": ["CREATE INDEX idx_envios_sessao_created ON envios (sessao, created)"]
+  },
+  {
+    "name": "denuncias",
+    "type": "base",
+    "listRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "viewRule": null,
+    "createRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "updateRule": null,
+    "deleteRule": "@request.auth.collectionName = 'users' && @request.auth.email = 'chat-bot@centraliasolutions.com.br'",
+    "fields": [
+      { "name": "mensagem", "type": "text", "required": true, "min": 1, "max": 30 },
+      { "name": "sessao", "type": "text", "required": true, "min": 16, "max": 64 },
+      { "name": "created", "type": "autodate", "onCreate": true, "onUpdate": false }
+    ],
+    "indexes": ["CREATE UNIQUE INDEX idx_denuncias_unica ON denuncias (mensagem, sessao)"]
+  }
+]
